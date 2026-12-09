@@ -29,6 +29,7 @@ const movedHooks: ((gameId: string) => void)[] = [];
 /** Called with a game's id when another tab is found to have saved it since this one did (or loaded it). */
 export const onMoved = (f: (gameId: string) => void) => movedHooks.push(f);
 function moved(id: string) {
+  if (behind.has(id)) return; // told once
   behind.add(id);
   for (const f of movedHooks) f(id);
 }
