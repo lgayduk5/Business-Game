@@ -3,9 +3,9 @@ import * as B from './books';
 import { CITY, INDUSTRIES, isCapital } from './content';
 import { newPlant, plantEquity, plantValue } from './finance';
 import { market, marketUnits } from './market';
-import { invSum, news } from './mods';
+import { invSum, news, tempMod } from './mods';
 import { makeOffice, makePerson } from './newgame';
-import { headcount, layoff, marketWage, severanceCost } from './people';
+import { headcount, layoff, marketWage, productivity, severanceCost } from './people';
 import type { ActionResult, ExecRole, GameState, IndustryId, Office, RegionId, Role, SupplyMode } from './types';
 import { ROLES } from './types';
 import { clamp, money } from './util';
@@ -66,6 +66,8 @@ export function expandCost(g: GameState, o: Office, units: number): number {
 }
 /** Share of a plant expansion lenders will finance against the new asset (project or equipment finance). */
 export const assetFinanceLTV = (ind: IndustryId) => (INDUSTRIES[ind].capPerUnit >= 10 ? 0.7 : 0.5);
+/** Lenders' arrangement fee on project and equipment finance, paid in cash when the loan is drawn. */
+export const ASSET_LOAN_FEE = 0.01;
 /** Project or equipment finance secured on a plant: fixed rate, amortising, covenants waived until it is built. */
 function assetLoan(g: GameState, o: Office, lent: number, buildQ: number) {
   const c = g.company;
@@ -76,8 +78,22 @@ function assetLoan(g: GameState, o: Office, lent: number, buildQ: number) {
   c.loans.push({ id: 'ln' + (++g.uid), kind: project ? 'project' : 'equipment', name: `${CITY[o.city].name} ${project ? 'project' : 'equipment'} finance`, principal: lent, limit: 0, spread: 0, fixedRate: rate, floating: false,
     start: g.turn, maturity: g.turn + term, amort: lent / term, minCoverage: 1.2, breaches: 0, waivedUntil: g.turn + buildQ + 2, office: o.id });
   B.borrow(c, lent);
-  B.expense(c, 'other', lent * 0.01, 'cash');
-  c.opening = (c.opening ?? 0) + lent * 0.01; // part of what the plant costs (capitalised in real accounts): valuation looks through it
+  B.expense(c, 'other', lent * ASSET_LOAN_FEE, 'cash');
+  c.opening = (c.opening ?? 0) + lent * ASSET_LOAN_FEE; // part of what the plant costs (capitalised in real accounts): valuation looks through it
+}
+
+/**
+ * The money behind a plant expansion: lenders' share if financed, the share of a fund that owns part of the plant, the
+ * lenders' fee, and what is left for you to pay. The fee is cash too, so it counts in what you need (it was left out,
+ * and a build you were told you could afford could leave you overdrawn).
+ */
+export function expandFunding(g: GameState, o: Office, units: number, financed = false): { cost: number; lent: number; partner: number; fee: number; own: number } {
+  const cost = expandCost(g, o, units);
+  const lent = financed ? cost * assetFinanceLTV(o.ind) : 0;
+  // a fund that owns part of the plant puts in its share of the equity, as joint-venture partners do
+  const partner = (o.minority ?? 0) * (cost - lent);
+  const fee = lent * ASSET_LOAN_FEE;
+  return { cost, lent, partner, fee, own: cost - lent - partner + fee };
 }
 
 export function expandCapacity(g: GameState, officeId: string, units: number, financed = false): ActionResult {
@@ -87,16 +103,12 @@ export function expandCapacity(g: GameState, officeId: string, units: number, fi
   if (why) return why;
   if (!isCapital(o.ind)) return no('This business has no plant to expand — capacity is people.');
   units = Math.max(0, Math.round(units));
-  const cost = expandCost(g, o, units);
   if (units <= 0) return no('Choose how much to build.');
   const c = g.company;
   const def = INDUSTRIES[o.ind];
-  const ltv = assetFinanceLTV(o.ind);
-  const lent = financed ? cost * ltv : 0;
-  // a fund that owns part of the plant puts in its share of the equity, as joint-venture partners do
-  const partner = (o.minority ?? 0) * (cost - lent);
+  const { cost, lent, partner, fee, own } = expandFunding(g, o, units, financed);
   if (financed && c.negCashTurns > 0) return no('Lenders will not finance new assets while you are overdrawn.');
-  if (cost - lent - partner > c.books.cash) return no(`You need ${money(cost - lent - partner)} of your own money for this${financed ? ' (lenders cover the rest)' : ''}${partner ? ' (the plant’s fund pays its share)' : ''}; you have ${money(c.books.cash)}.`);
+  if (own > c.books.cash) return no(`You need ${money(own)} of your own money for this${financed ? ` (lenders cover the rest, for a ${money(fee)} fee)` : ''}${partner ? ' (the plant’s fund pays its share)' : ''}; you have ${money(c.books.cash)}.`);
   if (lent > 0) assetLoan(g, o, lent, def.buildQ);
   if (partner > 0) B.issueEquity(c, partner);
   B.capex(c, cost, o);
@@ -214,6 +226,12 @@ export function openOfficeCost(g: GameState, cityId: string, ind: IndustryId): {
 export function openOfficeFinancing(g: GameState, cityId: string, ind: IndustryId): number {
   return openOfficeCost(g, cityId, ind).capex * assetFinanceLTV(ind);
 }
+/** Cash of your own an office takes to open: all of it, or with the plant financed, the rest plus the lenders' fee. */
+export function openOfficeOwnCash(g: GameState, cityId: string, ind: IndustryId, financed = false): number {
+  const cost = openOfficeCost(g, cityId, ind);
+  const lent = financed && cost.capex > 0 ? openOfficeFinancing(g, cityId, ind) : 0;
+  return cost.total - lent + lent * ASSET_LOAN_FEE;
+}
 export function openOffice(g: GameState, cityId: string, ind: IndustryId, financed = false): ActionResult {
   const c = g.company;
   if (!playing(g)) return no('The game is over.');
@@ -226,7 +244,8 @@ export function openOffice(g: GameState, cityId: string, ind: IndustryId, financ
   const cost = openOfficeCost(g, cityId, ind);
   const lent = financed && cost.capex > 0 ? openOfficeFinancing(g, cityId, ind) : 0;
   if (lent > 0 && c.negCashTurns > 0) return no('Lenders will not finance new assets while you are overdrawn.');
-  if (cost.total - lent > c.books.cash) return no(`Opening here costs ${money(cost.total)}${lent ? `, ${money(lent)} of it lent against the plant` : ''}; you have ${money(c.books.cash)}.`);
+  const own = openOfficeOwnCash(g, cityId, ind, lent > 0);
+  if (own > c.books.cash) return no(`Opening here costs ${money(cost.total)}${lent ? `, ${money(lent)} of it lent against the plant for a ${money(lent * ASSET_LOAN_FEE)} fee: ${money(own)} of your own` : ''}; you have ${money(c.books.cash)}.`);
   const def = INDUSTRIES[ind];
   const o = makeOffice(g, cityId, ind, { ops: 0, sales: 0, rnd: 0, admin: 1 }, cost.units);
   B.expense(c, 'ga', cost.setup, 'cash');
@@ -380,17 +399,35 @@ export function retain(g: GameState, personId: string): ActionResult {
   return ok(`${p.name} signed a two-year retention package for ${money(cost)}.`);
 }
 
-/** Rough guide to what a full team for the office's current demand would look like. */
-export function staffingHint(g: GameState, o: Office): Record<Role, number> {
+/**
+ * Productivity of a settled team, for staffing: the coming quarter's, less what is over before someone hired now is up
+ * to speed (they join at this quarter's close and ramp up for a quarter): the new-hire ramp, and event effects and
+ * acquisition integration that end within two quarters. Staffing to last quarter's productivity, ramp and all, asked
+ * for a third more people after every hiring wave, who then stood idle (bug audit, system 4).
+ */
+export function settledProductivity(g: GameState, o: Office): { now: number; ramp: number; passing: number; settled: number } {
+  const { mult, parts } = productivity(g, o);
+  const ready = g.turn + 2; // the first quarter a hire asked for now works at full speed
+  const ramp = parts['New-hire ramp'];
+  const passing = (tempMod(g, 'prod', o) / tempMod(g, 'prod', o, ready)) * (o.integration > 0 && g.turn + o.integration <= ready ? parts.Integration : 1);
+  return { now: mult, ramp, passing, settled: mult / ramp / passing };
+}
+/** The operations team the staffing hint asks for, and how it got there (the office screen shows the sum). */
+export function opsNeed(g: GameState, o: Office): { want: number; units: number; perHead: number; prod: ReturnType<typeof settledProductivity>; ops: number } {
   const def = INDUSTRIES[o.ind];
   const D = marketUnits(g, o.city, o.ind);
   market(g, o.city, o.ind);
   // staff for what you can sell next quarter: share moves only part of the way to where customers would take you
   const next = o.share + def.stick * Math.max(0, (o.last?.target ?? o.share) - o.share);
   const want = Math.max(o.last?.demand ?? 0, next * D);
-  const ops = Math.ceil(Math.min(isCapital(o.ind) ? o.cap : Infinity, want * 1.1) / (def.opsOut * (o.last?.prodMult ?? 1)));
+  const units = Math.min(isCapital(o.ind) ? o.cap : Infinity, want * 1.1);
+  const prod = settledProductivity(g, o);
+  return { want, units, perHead: def.opsOut, prod, ops: Math.ceil(units / (def.opsOut * prod.settled)) };
+}
+/** Rough guide to what a full team for the office's current demand would look like. */
+export function staffingHint(g: GameState, o: Office): Record<Role, number> {
   const hc = headcount(o);
-  return { ops, sales: o.staff.sales.n, rnd: o.staff.rnd.n, admin: Math.max(1, Math.ceil(hc / 14)) };
+  return { ops: opsNeed(g, o).ops, sales: o.staff.sales.n, rnd: o.staff.rnd.n, admin: Math.max(1, Math.ceil(hc / 14)) };
 }
 export { marketWage };
 

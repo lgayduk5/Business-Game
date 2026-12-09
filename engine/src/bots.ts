@@ -92,7 +92,7 @@ function staff(g: GameState, o: Office, p: BotParams) {
   const hint = A.staffingHint(g, o);
   const l = o.last;
   const growing = !l || l.bind !== 'demand' ? 1.15 : 1.05;
-  const plant = isCapital(o.ind) ? Math.ceil((o.cap * 1.05) / (def.opsOut * (l?.prodMult ?? 1))) : Infinity;
+  const plant = isCapital(o.ind) ? Math.ceil((o.cap * 1.05) / (def.opsOut * A.settledProductivity(g, o).settled)) : Infinity;
   // where people are the capacity, staff to the work you have, not the work you hope for
   const idle = !isCapital(o.ind) && l && l.util < 0.82;
   A.setReqs(g, o.id, 'ops', idle ? 0 : Math.max(0, Math.min(Math.ceil(hint.ops * growing), plant) - o.staff.ops.n));
@@ -121,7 +121,7 @@ function staff(g: GameState, o: Office, p: BotParams) {
   if (isCapital(o.ind) && l && l.bind === 'facility' && (l.target > o.share * 1.05 || (def.grid && l.util > 0.9)) && o.building.length === 0) {
     const units = Math.max(10, Math.round(o.cap * 0.3));
     const cost = A.expandCost(g, o, units);
-    const own = cost * (1 - A.assetFinanceLTV(o.ind)) * (1 - (o.minority ?? 0));
+    const own = A.expandFunding(g, o, units, true).own;
     if (cost < spare(g, p)) A.expandCapacity(g, o.id, units);
     else if ((p.debt || def.capPerUnit >= 10) && B.ttm(c, (q) => q.ebitda) > 0) {
       if (own >= spare(g, p)) {
@@ -180,10 +180,9 @@ function expand(g: GameState, p: BotParams) {
     if (!g.scouting.some((s) => s.city === best.id)) A.scout(g, best.id);
     return;
   }
-  const cost = A.openOfficeCost(g, best.id, ind).total;
   // plant-heavy offices are part-financed against the plant once the business earns enough to carry the loan
   const lent = isCapital(ind) && B.ttm(c, (q) => q.ebitda) > 0 ? A.openOfficeFinancing(g, best.id, ind) : 0;
-  const need = (cost - lent) * 2 + quarterlyCosts(g) * 0.5;
+  const need = A.openOfficeOwnCash(g, best.id, ind, lent > 0) * 2 + quarterlyCosts(g) * 0.5;
   if (need >= spare(g, p)) {
     // capital recycling: sell part of a running plant only if that pays for the next one
     const o = c.offices.find((x) => !A.canRecycle(g, x));

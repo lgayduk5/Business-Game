@@ -29,13 +29,13 @@ export function valuationTip(g: GameState): string {
   const c = g.company;
   const v = c.valParts;
   const w = v.ebitdaW ?? 0;
-  // new grid plant is left out of growth until its sales are like-for-like; opening costs are left out of EBITDA
+  // new grid plant and businesses bought are left out of growth until their sales are like-for-like; opening costs are left out of EBITDA
   const lfl = Math.abs((v.growthAll ?? v.growth ?? 0) - (v.growth ?? 0)) > 0.005;
   const opening = (v.opening ?? 0) > 0 ? ' before opening costs' : '';
   const rows: Row[] = [
     ['Revenue, last 12 months', money(v.rev ?? 0)],
     ['× industry multiple', x2(v.mult ?? 0, 1) + '×'],
-    ['× growth factor', `${x2(v.growthF ?? 1)} (${lfl ? `like-for-like growth ${pct(v.growth ?? 0)}; ${pct(v.growthAll ?? 0)} counting new plant` : `growth ${pct(v.growth ?? 0)}`})`],
+    ['× growth factor', `${x2(v.growthF ?? 1)} (${lfl ? `like-for-like growth ${pct(v.growth ?? 0)}; ${pct(v.growthAll ?? 0)} counting new plant and businesses bought` : `growth ${pct(v.growth ?? 0)}`})`],
     ['× margin factor', `${x2(v.marginF ?? 1)} (EBITDA${opening} ${pct(v.margin ?? 0)} vs ${pct(v.target ?? 0)} typical)`],
     ['= priced on revenue', money(v.byRev ?? 0)],
   ];
@@ -51,7 +51,8 @@ export function valuationTip(g: GameState): string {
   );
   if ((v.pipeline ?? 0) > 0) rows.push(['+ R&D pipeline (risk-adjusted)', money(v.pipeline)]);
   if ((v.cip ?? 0) > 0) rows.push(['+ New plant not yet in a year of sales, at cost', money(v.cip)]);
-  if ((v.ev ?? 0) > (v.ops ?? 0) + (v.pipeline ?? 0) + (v.cip ?? 0) + 1) rows.push(['Floor: promise or asset value', money(v.ev)]);
+  if ((v.bought ?? 0) > 0) rows.push(['+ Businesses bought, not yet in a year of sales, at the price paid', money(v.bought)]);
+  if ((v.ev ?? 0) > (v.ops ?? 0) + (v.pipeline ?? 0) + (v.cip ?? 0) + (v.bought ?? 0) + 1) rows.push(['Floor: promise or asset value', money(v.ev)]);
   rows.push(['+ cash', money(v.cash ?? 0)], ['− debt', money(v.debt ?? 0)]);
   if (c.cap.isPublic) rows.push(['× market premium to fair value', x2(v.premium ?? 1)]);
   else rows.push(['× private-company discount', '0.80']);

@@ -1,6 +1,6 @@
 // Rivals and goals: who you are up against, what they are doing to you, and how close you are to winning.
 import {
-  CITY, INDUSTRIES, PERSONALITY, bidCash, bidForRival, bidOdds, bidPrice, improveRelations, lobbyAgainst, money, officeDetail, officeVisible, pct, poachTalent,
+  CITY, INDUSTRIES, PERSONALITY, bidCash, bidForRival, bidFunds, bidOdds, bidPrice, improveRelations, lobbyAgainst, money, officeDetail, officeVisible, pct, poachTalent,
   proposeAlliance, proposeTruce, rivalById, rivalKnown, scaleS, SPRINT_OFF, sueRival, truceOdds, turnLabel, victoryStatus,
   type CityDef, type GameState, type Rival,
   nemesis,
@@ -148,13 +148,16 @@ modals.bid = (g, m) => {
   const price = bidPrice(g!, r, m.hostile);
   const c = g!.company;
   const cash = bidCash(g!, price);
+  const funds = bidFunds(g!, r, price);
+  const own = cash - funds;
   return `<h2>${m.hostile ? 'Hostile bid for' : 'Offer to buy'} ${esc(r.name)}</h2>
     <p>${m.hostile ? 'You go straight to their shareholders with a premium they will find hard to refuse — if their board cannot stop it.' : `You make ${esc(r.ceo)} an offer. Distressed and friendly companies are far more likely to say yes.`}</p>
     <div class="kv" style="margin:12px 0"><div>Price</div><div><b class="serif">${money(price)}</b></div>
       <div>Paid in cash</div><div><b class="serif">${money(cash)}</b>${cash < price ? ' <span class="small muted">(the rest in your shares)</span>' : ''}</div>
+      ${funds > 0 ? `<div>Of which from your plants’ funds</div><div>${$(funds, 'Paid by the funds', 'Where one of their offices joins a plant an infrastructure fund part-owns, the fund pays its share of that office’s part of the price and the debt you take on, as it does for an expansion. The price is split over their offices by their sales.', [['Your cash', money(own)]])}</div>` : ''}
       <div>Debt you take on</div><div><b class="serif">${money(r.debt * 0.5)}</b></div>
       <div>Chance it goes through</div><div><b class="serif">${odds(bidOdds(g!, r, m.hostile))}</b></div>
       <div>Adviser fees, win or lose</div><div><b class="serif">${money(price * 0.01)}</b></div></div>
-    <p class="small muted">If it works, you take over all ${r.offices.length} of their offices and their people. Integration takes a year, and merging two cultures always costs some of yours.</p>
-    <div class="row end"><button class="btn" data-a="close">Not now</button><button class="btn primary" data-a="doBid" ${cash > c.books.cash ? 'disabled' : ''}>${cash > c.books.cash ? `Need ${money(cash)} in cash` : 'Make the offer'}</button></div>`;
+    <p class="small muted">If it works, you take over all ${r.offices.length} of their offices and their people. Integration takes a year, and merging two cultures always costs some of yours. Your valuation carries the business at what you paid until a year of its sales is in your accounts, and its sales count as growth only once both years compared include them.</p>
+    <div class="row end"><button class="btn" data-a="close">Not now</button><button class="btn primary" data-a="doBid" ${own > c.books.cash ? 'disabled' : ''}>${own > c.books.cash ? `Need ${money(own)} in cash` : 'Make the offer'}</button></div>`;
 };

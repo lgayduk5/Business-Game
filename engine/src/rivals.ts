@@ -3,7 +3,7 @@
 import * as B from './books';
 import { CITIES, CITY, EVENT, INDUSTRIES, PERSONALITY, PERSONALITIES, RIVAL_CEOS, RIVAL_COLORS, RIVAL_NAMES, hasInventory, isCapital } from './content';
 import { queueEvent, scaleS, scheduleEvent, SPECIALS } from './events';
-import { countryTax, debtCapacity, dilute, equityAppetite, founderStake, growthOf, likeForLike, newPlant, noteAcquisition, noteRivalExit, plantStillNew, privateValue, rampCarry, scoreCredit, valueCompany, type LocalProfit } from './finance';
+import { countryTax, dealSplit, debtCapacity, dilute, equityAppetite, founderStake, fundsShare, growthOf, likeForLike, newPlant, noteAcquisition, noteBought, noteRivalExit, plantFairValue, plantStillNew, privateValue, rampCarry, scoreCredit, valueCompany, type LocalProfit } from './finance';
 import { fxOf, inputIndex } from './macro';
 import { localPrice, market, marketUnits } from './market';
 import { addMod, hasFlag, news } from './mods';
@@ -719,24 +719,27 @@ export function bidOdds(g: GameState, r: Rival, hostile: boolean): number {
   if (hostile) return r.isPublic ? 0.6 : 0.25 + (r.distress > 0 ? 0.4 : 0);
   return clamp(0.15 + r.relation / 150 + (r.distress > 0 ? 0.5 : 0) + (r.profit < 0 ? 0.15 : 0) - (pers.id === 'conservative' ? 0.15 : 0) - (pers.id === 'predator' ? 0.2 : 0), 0.02, 0.95);
 }
+/** What the funds that own part of your plants would put into a bid: their share of the offices that join their plants. */
+export const bidFunds = (g: GameState, r: Rival, price: number) => fundsShare(g, r.offices, price + Math.max(0, r.debt) * 0.5);
 /** The cash part of a bid: half, if you are listed and your shares are worth something; otherwise all of it. */
 export const bidCash = (g: GameState, price: number) => (g.company.cap.isPublic && g.company.cap.price > 0 ? price * 0.5 : price);
 /** Take a rival's offices into the player's company. */
 /** Customers an acquirer keeps: about a fifth of them use the change of owner to look elsewhere. */
 export const ACQUIRED_KEEP = 0.75;
-/** What the plant in some rival offices is worth to a buyer: 60% of what it would cost to build. */
-export const plantFairValue = (offices: RivalOffice[]) => offices.reduce((s, ro) => s + (isCapital(ro.ind) ? ro.cap * INDUSTRIES[ro.ind].capPerUnit * 1000 * 0.6 : 0), 0);
 /**
  * Fold rival offices into the player's company and return the value of the property taken on. The plant is
  * booked at its fair value, or at `paid` if less (a bargain: the price is allocated to the plant and there is
- * no goodwill), so goodwill is never negative.
+ * no goodwill), so goodwill is never negative. With a price, each office is recorded as a business bought, at its
+ * part of the price (`dealSplit`), for valuation; a fund that owns part of a plant an office joins pays its share of
+ * that part (`fundsShare`), in cash, as for an acquisition or an expansion.
  */
 export function absorbIntoPlayer(g: GameState, r: Rival, offices: RivalOffice[], paid = Infinity): number {
   const c = g.company;
   const all = plantFairValue(offices);
   const scale = all > paid ? Math.max(0, paid) / all : 1;
-  let fair = 0;
-  for (const ro of offices) {
+  const split = Number.isFinite(paid) ? dealSplit(g, offices, paid) : undefined;
+  let fair = 0, funds = 0;
+  for (const [i, ro] of offices.entries()) {
     ro.share *= ACQUIRED_KEEP;
     const def = INDUSTRIES[ro.ind];
     if (!c.divisions.includes(ro.ind)) {
@@ -749,6 +752,9 @@ export function absorbIntoPlayer(g: GameState, r: Rival, offices: RivalOffice[],
     const ppe = isCapital(ro.ind) ? ro.cap * def.capPerUnit * 1000 * 0.6 * scale : 0;
     fair += ppe;
     let o = c.offices.find((x) => x.city === ro.city && x.ind === ro.ind);
+    const shareBefore = o?.share ?? 0;
+    const partner = (o?.minority ?? 0) * (split?.[i] ?? 0);
+    funds += partner;
     if (o) {
       for (const k of ['ops', 'sales', 'admin'] as const) o.staff[k].n += staff[k];
       o.share = clamp(o.share + ro.share, 0, 0.92);
@@ -764,8 +770,10 @@ export function absorbIntoPlayer(g: GameState, r: Rival, offices: RivalOffice[],
       c.offices.push(o);
     }
     o.integration = 4;
+    if (split) noteBought(g, o, split[i] - partner, shareBefore);
     g.discovered[ro.city] = 2;
   }
+  if (funds > 0) B.issueEquity(c, funds);
   r.offices = r.offices.filter((x) => !offices.includes(x));
   return fair;
 }
@@ -777,7 +785,8 @@ export function bidForRival(g: GameState, id: number, hostile: boolean): ActionR
   if (ended) return ended;
   const price = bidPrice(g, r, hostile);
   const cashPart = bidCash(g, price);
-  if (cashPart > c.books.cash) return fail(`You need ${money(cashPart)} in cash${cashPart < price ? ' (the other half is paid in shares)' : c.cap.isPublic ? ' (your shares trade at $0, so none of it can be paid in shares)' : ''}. You have ${money(c.books.cash)}.`);
+  const funds = bidFunds(g, r, price);
+  if (cashPart - funds > c.books.cash) return fail(`You need ${money(cashPart - funds)} in cash${cashPart < price ? ' (the other half is paid in shares)' : c.cap.isPublic ? ' (your shares trade at $0, so none of it can be paid in shares)' : ''}${funds ? ` (the funds that own part of your plants pay ${money(funds)})` : ''}. You have ${money(c.books.cash)}.`);
   if (!cool(g, r, 'bid', 4)) return fail('They rejected an approach recently. Wait a year.');
   B.expense(c, 'other', price * 0.01, 'cash'); // advisers
   if (!chance(g, bidOdds(g, r, hostile))) {
@@ -816,7 +825,7 @@ export function bidForRival(g: GameState, id: number, hostile: boolean): ActionR
   g.counters.acquisitions = (g.counters.acquisitions ?? 0) + 1;
   for (const o of alive(g)) o.hostility = clamp(o.hostility + 1, 0, 10);
   news(g, `${c.name} has acquired ${r.name} for ${money(price)}.`, 'good');
-  return { ok: true, msg: `${r.name} is yours: ${offices.length} offices and ${added} people to integrate. Your culture will feel it.` };
+  return { ok: true, msg: `${r.name} is yours: ${offices.length} offices and ${added} people to integrate${funds ? `; ${money(funds)} of the price came from the funds that own part of your plants` : ''}. Your culture will feel it.` };
 }
 
 // ───────────────────────── specials used by rival events ─────────────────────────
@@ -872,6 +881,7 @@ Object.assign(SPECIALS, {
     const ro = ctx.city ? r?.offices.find((x) => x.city === ctx.city) : r?.offices[0];
     if (!r || !ro) return null;
     const price = Math.min(Math.max(0, c.books.cash) * 0.8, ro.share * marketUnits(g, ro.city, ro.ind) * localPrice(g, ro.city, ro.ind) * 2.5);
+    const funds = fundsShare(g, [ro], price);
     // the price on the card is what is paid; plant worth more than that is booked at the price
     const fair = absorbIntoPlayer(g, r, [ro], price);
     noteAcquisition(g, price);
@@ -880,15 +890,19 @@ Object.assign(SPECIALS, {
     c.books.cash -= price;
     c.cfTags.acq -= price;
     r.cash += price;
-    return `Bought ${r.name}'s ${CITY[ro.city].name} operation for ${money(price)}`;
+    return `Bought ${r.name}'s ${CITY[ro.city].name} operation for ${money(price)}${funds ? `, ${money(funds)} of it paid by the plant’s fund` : ''}`;
   },
   mergeRival: (g: GameState, ctx: EventCtx) => {
     const r = rivalById(g, ctx.rival);
     const c = g.company;
     if (!r) return null;
     const pct = clamp((r.valuation / Math.max(1, r.valuation + c.valuation)) * 100, 5, 60);
-    const fair = absorbIntoPlayer(g, r, r.offices.slice());
     const value = r.valuation;
+    // paid in shares worth the rival's value (or its plant, if more): what the offices are recorded at, and what a fund
+    // that owns part of a plant one of them joins pays its share of
+    const paid = Math.max(value, plantFairValue(r.offices));
+    const funds = fundsShare(g, r.offices, paid);
+    const fair = absorbIntoPlayer(g, r, r.offices.slice(), paid);
     noteAcquisition(g, Math.max(value, fair) + Math.max(0, r.debt));
     c.books.ppe += fair;
     c.books.goodwill += Math.max(0, value - fair);
@@ -898,7 +912,7 @@ Object.assign(SPECIALS, {
     noteRivalExit(g, r, value);
     r.alive = false;
     r.fate = `Merged with ${c.name}`;
-    return `Merged with ${r.name}; their shareholders now own ${pct.toFixed(0)}%`;
+    return `Merged with ${r.name}; their shareholders now own ${pct.toFixed(0)}%${funds ? `, and the funds that own part of your plants paid ${money(funds)} for their share of what joined them` : ''}`;
   },
   sellCompany: (g: GameState, ctx: EventCtx) => {
     const r = rivalById(g, ctx.rival);
