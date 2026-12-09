@@ -71,7 +71,7 @@ describe('event flags', () => {
   it('setting a flag tells the player what it does', () => {
     expect(flagLine('lean', 8)).toBe('−15% head-office costs for 8 quarters');
     expect(flagLine('university', 40)).toMatch(/hiring.*for 40 quarters/);
-    expect(flagLine('controls')).toBe('Fraud cannot recur; misstated figures are less likely from now on');
+    expect(flagLine('controls')).toBe('Fraud cannot recur; a misstatement is less likely, and less likely to blow up from now on');
     expect(flagLine('bribed')).toBeNull(); // a mark on the record, not a benefit
     const g = game();
     expect(answer(g, 'energy_ppa', 'Bid a slice of your output', { ...ctxOf(g.company.offices[0]), ind: 'energy' }).effects).toContain('−0.5 pts on the spread of new loans for 24 quarters');

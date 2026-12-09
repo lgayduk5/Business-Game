@@ -26,8 +26,8 @@ export const FLAGS: Record<string, FlagDef> = {
   ppa: { fx: { spread: -0.5 }, worth: 0.001 },
   resilient: { text: 'Supply shocks halved', absorbs: 'Second sources', worth: 0.002 },
   localised: { text: 'Tariffs and supply shocks halved', absorbs: 'Local supply', worth: 0.002 },
-  controls: { text: 'Fraud cannot recur; misstated figures are less likely', worth: 0.0005 },
-  privacy: { text: 'A data breach is less likely to end in court', worth: 0.0005 },
+  controls: { text: 'Fraud cannot recur; a misstatement is less likely, and less likely to blow up', worth: 0.0005 },
+  privacy: { text: 'A data breach is less likely to leak early or end in a lawsuit', worth: 0.0005 },
   certified: { text: 'Enterprise and public buyers more likely to sign', worth: 0.001 },
   cloudLock: { text: 'Committed to one cloud provider' },
 };

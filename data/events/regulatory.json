@@ -67,7 +67,7 @@
     "opts": [
       {
         "label": "Do it properly",
-        "hint": "Rebuild data handling to meet the law in full.",
+        "hint": "Rebuild data handling to meet the law in full. If you are ever breached, it is less likely to leak early or end in a lawsuit.",
         "out": [{ "text": "Expensive, finished, and a selling point.", "fx": [["cost", 0.06, "ga"], ["rep", 2], ["flag", "privacy"]] }]
       },
       {
