@@ -112,8 +112,8 @@
     "cat": "operational",
     "title": "Someone has been stealing",
     "text": "Finance has found a pattern of fake supplier invoices going back two years. It leads to a trusted manager.",
-    "once": true,
-    "cond": { "minHead": 30, "minTurn": 8 },
+    "cool": 40,
+    "cond": { "minHead": 30, "minTurn": 8, "notFlag": "controls" },
     "opts": [
       {
         "label": "Prosecute publicly",
@@ -130,7 +130,7 @@
       },
       {
         "label": "Tighten controls everywhere",
-        "hint": "Dual sign-off on everything, for ever.",
+        "hint": "Dual sign-off on everything, for ever. Fraud cannot recur, and false figures are harder to slip through.",
         "out": [{ "text": "Slower, safer.", "fx": [["cost", 0.08, "ga"], ["prod", -2, 2, "all"], ["flag", "controls"]] }]
       }
     ],
@@ -222,8 +222,8 @@
     "opts": [
       {
         "label": "Migrate now",
-        "hint": "Two painful quarters, then it is done.",
-        "out": [{ "text": "Painful, then better than before.", "fx": [["cost", 0.05, "ga"], ["prod", -5, 2, "all"], ["flag", "modern", 40]] }]
+        "hint": "Two painful quarters, then 2% more productive for five years.",
+        "out": [{ "text": "Painful, then better than before.", "fx": [["cost", 0.05, "ga"], ["prod", -5, 2, "all"], ["flag", "modern", 20]] }]
       },
       {
         "label": "Patch it",
@@ -317,6 +317,7 @@
     "title": "A vendor doubles its price",
     "text": "The supplier of a system you cannot run without has been bought by private equity. The renewal quote has doubled.",
     "cool": 20,
+    "soften": ["resilient"],
     "cond": { "minTurn": 6 },
     "terms": ["pricingPower"],
     "opts": [
@@ -484,11 +485,20 @@
     "text": "Your cloud provider has sent the renewal quote. It is not the price you were paying before the credits.",
     "w": 0,
     "opts": [
-      { "label": "Pay it", "hint": "Migration is worse.", "out": [{ "text": "Hosting costs rise.", "fx": [["inputs", 25, 12]] }] },
+      {
+        "label": "Pay it",
+        "hint": "Migration is worse.",
+        "out": [{ "text": "Hosting costs rise.", "fx": [["inputs", 25, 12], ["flag", "cloudLock", 12]] }]
+      },
       {
         "label": "Migrate",
         "hint": "A painful year, then freedom.",
-        "out": [{ "text": "The migration takes two quarters of engineering.", "fx": [["cost", 0.06, "rd"], ["prod", -5, 2, "all"]] }]
+        "out": [
+          {
+            "text": "The migration takes two quarters of engineering.",
+            "fx": [["cost", 0.06, "rd"], ["prod", -5, 2, "all"], ["unflag", "cloudLock"]]
+          }
+        ]
       }
     ],
     "lesson": "This is what lock-in costs."
@@ -656,11 +666,12 @@
     "text": "The contract manufacturer that makes your product has found contamination in a production lot.",
     "cond": { "ind": ["biotech"], "minTurn": 3 },
     "cool": 20,
+    "soften": ["resilient"],
     "opts": [
       {
         "label": "Qualify a second manufacturer",
-        "hint": "Expensive insurance.",
-        "out": [{ "text": "A second source in two quarters.", "fx": [["cost", 0.06, "cogs"], ["capacity", -20, 2, "all"], ["flag", "resilient", 20]] }]
+        "hint": "Expensive insurance: for ten years, supply shocks hit half as hard.",
+        "out": [{ "text": "A second source in two quarters.", "fx": [["cost", 0.06, "cogs"], ["capacity", -20, 2, "all"], ["flag", "resilient", 40]] }]
       },
       {
         "label": "Wait for them to fix it",

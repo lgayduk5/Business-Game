@@ -27,6 +27,7 @@ export * from './victory';
 export * from './exit';
 export * from './mechanics';
 export * from './policyData';
+export * from './flagData';
 export * from './scenarios';
 export * from './modes';
 export * from './save';

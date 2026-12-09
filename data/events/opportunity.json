@@ -48,7 +48,12 @@
         "label": "Bid at full price",
         "hint": "Only worth winning properly.",
         "out": [
-          { "w": 0.3, "text": "They choose quality. A fine contract.", "fx": [["cost", 0.01, "sm"], ["demand", 15, 8, "office"]] },
+          {
+            "w": 0.3,
+            "text": "They choose quality. A fine contract.",
+            "fx": [["cost", 0.01, "sm"], ["demand", 15, 8, "office"]],
+            "boost": ["flag", "certified", 1.5]
+          },
           { "w": 0.7, "text": "Too expensive.", "fx": [["cost", 0.01, "sm"]] }
         ]
       },
@@ -223,7 +228,7 @@
     "cat": "opportunity",
     "title": "Security certification",
     "text": "Enterprise buyers keep asking for an independent security certification. The audit takes two quarters.",
-    "cond": { "ind": ["saas"], "minTurn": 3 },
+    "cond": { "ind": ["saas"], "minTurn": 3, "notFlag": "certified" },
     "bind": ["office"],
     "opts": [
       {
@@ -249,7 +254,7 @@
     "cat": "opportunity",
     "title": "Free cloud, with strings",
     "text": "A cloud provider offers two years of hosting credits if you commit to running only on their platform.",
-    "cond": { "ind": ["saas"], "minTurn": 3 },
+    "cond": { "ind": ["saas"], "minTurn": 3, "notFlag": "cloudLock" },
     "bind": ["office"],
     "opts": [
       {
@@ -379,8 +384,13 @@
     "opts": [
       {
         "label": "Bid a slice of your output",
-        "hint": "Certain revenue on part of your output, at a lower price.",
-        "out": [{ "text": "Bankers love it.", "fx": [["demand", 6, 24, "all"], ["special", "priceDown", 2], ["flag", "ppa", 24]] }]
+        "hint": "Certain revenue on part of your output, at a lower price. Lenders charge less while the contracts run.",
+        "out": [
+          {
+            "text": "Bankers love it: contracted revenue is cheaper to lend against.",
+            "fx": [["demand", 6, 24, "all"], ["special", "priceDown", 2], ["flag", "ppa", 24]]
+          }
+        ]
       },
       {
         "label": "Stay merchant",
@@ -467,7 +477,7 @@
     "opts": [
       {
         "label": "Fund the centre",
-        "hint": "Long-term research and a recruiting pipeline.",
+        "hint": "Long-term research and a recruiting pipeline: R&D and hiring 10% more effective for ten years.",
         "out": [{ "text": "The centre opens.", "fx": [["cost", 0.04, "rd"], ["tech", 2], ["flag", "university", 40]] }]
       },
       {

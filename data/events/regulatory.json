@@ -156,7 +156,7 @@
           {
             "text": "The permit arrives the next morning.",
             "fx": [["cost", 0.01, "other"], ["flag", "bribed"]],
-            "chain": [["bribery_probe", 8, 0.5]]
+            "chain": [["bribery_probe", 8, 0.4], ["bribery_probe", 20, 0.3]]
           }
         ]
       },
@@ -179,18 +179,19 @@
     "title": "Bribery investigation",
     "text": "Prosecutors at home have opened a file on payments your company made to officials abroad.",
     "w": 0,
+    "cond": { "flag": "bribed" },
     "opts": [
       {
         "label": "Self-report and settle",
         "hint": "Cooperate, pay, reform.",
-        "out": [{ "text": "A large fine and a monitor for three years.", "fx": [["cost", 0.15, "other"], ["rep", -6]] }]
+        "out": [{ "text": "A large fine and a monitor for three years.", "fx": [["cost", 0.15, "other"], ["rep", -6], ["unflag", "bribed"]] }]
       },
       {
         "label": "Deny it",
         "hint": "It was a consultancy fee.",
         "out": [
           { "w": 0.4, "text": "The case is dropped for lack of evidence.", "fx": [] },
-          { "w": 0.6, "text": "The nephew talks.", "fx": [["cost", 0.35, "other"], ["rep", -15]] }
+          { "w": 0.6, "text": "The nephew talks.", "fx": [["cost", 0.35, "other"], ["rep", -15], ["unflag", "bribed"]] }
         ]
       }
     ],
@@ -220,7 +221,12 @@
         "hint": "You earned that share.",
         "out": [
           { "w": 0.5, "text": "The authority backs down.", "fx": [["cost", 0.05, "other"]] },
-          { "w": 0.5, "text": "A fine, and a consent decree.", "fx": [["cost", 0.15, "other"], ["share", -10, "office"]] }
+          {
+            "w": 0.5,
+            "text": "A fine, and a consent decree.",
+            "fx": [["cost", 0.15, "other"], ["share", -10, "office"]],
+            "boost": ["flag", "cartel", 2]
+          }
         ]
       }
     ],

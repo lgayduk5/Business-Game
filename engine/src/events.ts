@@ -3,7 +3,8 @@ import * as B from './books';
 import { CITIES, CITY, EVENT, EVENTS, INDUSTRIES, INV, REGIONS, hasInventory, isCapital } from './content';
 import { addNol, dilute, founderStake, outsideShares, retireShares } from './finance';
 import { localPrice, market, marketUnits } from './market';
-import { addMod, hasFlag, news, setFlag } from './mods';
+import { FLAGS } from './flagData';
+import { addMod, fxLines, hasFlag, news, setFlag } from './mods';
 import { DIFF } from './difficulty';
 import { feud } from './feud';
 import { companyHeadcount, cutPlan, exec, headcount, personLeaves } from './people';
@@ -154,6 +155,8 @@ export function scheduleEvent(g: GameState, id: string, delay: number, ctx: Even
   if (EVENT[id]) g.scheduled.push({ id, turn: g.turn + Math.max(1, delay), ctx });
 }
 
+const flagsHold = (g: GameState, c?: Cond) => (!c?.flag || hasFlag(g, c.flag)) && (!c?.notFlag || !hasFlag(g, c.notFlag));
+
 /** Cards drawn from the deck per quarter on Normal, on average (Poisson). */
 export const EVENT_RATE = 0.4;
 
@@ -182,7 +185,8 @@ export function drawEvents(g: GameState) {
   pruneStale(g);
   const due = g.scheduled.filter((s) => s.turn <= g.turn);
   g.scheduled = g.scheduled.filter((s) => s.turn > g.turn);
-  for (const s of due) queueEvent(g, s.id, s.ctx);
+  // a follow-up about a flag (a bribe on record, a cartel still running) lapses with the flag: a settled case is not reopened
+  for (const s of due) if (flagsHold(g, EVENT[s.id]?.cond)) queueEvent(g, s.id, s.ctx);
   if (g.settings.sandbox.noEvents || g.turn < 2 || g.queue.length >= 2) return;
   // About half the quarters should pass without a card (decision 26). Cards already waiting — a rival's move,
   // a covenant breach, a resignation — count against this quarter's draw rather than coming on top of it.
@@ -394,6 +398,13 @@ function addStaff(g: GameState, ctx: EventCtx, role: Role, n: number): string | 
   return `${n} experienced ${INDUSTRIES[o.ind].roles[role].toLowerCase()} joined in ${CITY[o.city].name}`;
 }
 
+/** The effects line for setting a flag: what holding it does, and for how long. Null for a flag that only marks. */
+export function flagLine(name: string, quarters?: number): string | null {
+  const d = FLAGS[name];
+  const what = d?.fx ? fxLines(d.fx).join(', ') : d?.text;
+  return what ? `${what} ${quarters ? `for ${quarters} quarters` : 'from now on'}` : null;
+}
+
 /** Apply effect tuples. Returns a plain-language line for each visible effect. */
 export function applyFx(g: GameState, fx: Fx[], ctx: EventCtx): string[] {
   const co = g.company;
@@ -440,6 +451,7 @@ export function applyFx(g: GameState, fx: Fx[], ctx: EventCtx): string[] {
         break;
       }
       case 'share': for (const o of targets(g, f[2], ctx)) o.share = clamp(o.share * (1 + f[1] / 100), 0, 0.95); say(`Market share ${sg(f[1], '%')}${where(g, f[2], ctx)}`); break;
+      case 'hold': addMod(g, { kind: 'hold', pct: f[1], quarters: f[2], src: 'event', ...modScope(f[3], ctx, co) }); say(`Customers under contract${where(g, f[3], ctx)}: share losses ${f[1] === -50 ? 'halved' : sg(f[1], '%')} for ${f[2]} quarters`); break;
       case 'hostility': if (rival) { rival.hostility = clamp(rival.hostility + f[1], 0, 10); say(`${rival.name} is ${f[1] > 0 ? 'angrier' : 'calmer'}`); } break;
       case 'relation': if (rival) { rival.relation = clamp(rival.relation + f[1], -100, 100); say(`Relations with ${rival.name} ${sg(f[1])}`); } break;
       case 'rivalCash': if (rival) rival.cash += f[1] * rival.rev * 4; break;
@@ -457,7 +469,7 @@ export function applyFx(g: GameState, fx: Fx[], ctx: EventCtx): string[] {
       case 'spread': g.macro.spread = clamp(g.macro.spread + f[1], 0.5, 8); say(`Credit spreads ${sg(f[1], ' pts')}`); break;
       case 'fx': { const r = ctx.region ?? CITY[co.home].region; if (r !== 'nae' && r !== 'naw') { g.macro.fx[r] = clamp(g.macro.fx[r] * (1 + (hasFlag(g, 'hedged') ? f[1] / 2 : f[1]) / 100), 0.4, 1.6); say(`${REGIONS[r].short} currency ${sg(f[1], '%')}`); } break; }
       case 'regionGap': { const r = ctx.region ?? CITY[co.home].region; g.macro.regionGap[r] = clamp(g.macro.regionGap[r] + f[1], -6, 4); say(`${REGIONS[r].short} economy ${f[1] < 0 ? 'weakens' : 'strengthens'}`); break; }
-      case 'flag': setFlag(g, f[1], f[2]); break;
+      case 'flag': setFlag(g, f[1], f[2]); say(flagLine(f[1], f[2])); break;
       case 'unflag': delete g.flags[f[1]]; break;
       case 'personLeave': { const p = co.people.find((x) => x.id === ctx.person); if (p) say(`${p.name} left. ${personLeaves(g, p, 'left the company')}`); break; }
       case 'debtCall': {
@@ -502,11 +514,21 @@ export function applyFx(g: GameState, fx: Fx[], ctx: EventCtx): string[] {
   return out;
 }
 
-/** Rough dollar value of an outcome, used only to measure luck (realised minus expected). */
-function outcomeValue(g: GameState, o: Outcome): number {
+/** The kinds of shock a card's `soften` flag halves, by the sign that hurts: dearer inputs, lost output, lost customers. */
+const SOFT: Partial<Record<Fx[0], number>> = { inputs: 1, capacity: -1, prod: -1, demand: -1, market: -1 };
+/** An outcome's effects for this company: halved shocks if it holds a flag the card names in `soften`, and which flag did it. */
+export function softFx(g: GameState, def: EventDef, fx: Fx[] = []): { fx: Fx[]; by?: string } {
+  const by = def.soften?.find((f) => hasFlag(g, f));
+  const hurts = (f: Fx) => SOFT[f[0]] !== undefined && Math.sign(f[1] as number) === SOFT[f[0]];
+  if (!by || !fx.some(hurts)) return { fx };
+  return { fx: fx.map((f) => (hurts(f) ? ([f[0], (f[1] as number) / 2, ...f.slice(2)] as Fx) : f)), by };
+}
+
+/** Rough dollar value of an outcome, to measure luck (realised minus expected) and for the bots and the COO. */
+function outcomeValue(g: GameState, o: Outcome, def?: EventDef): number {
   const S = scaleS(g);
   let v = 0;
-  for (const f of o.fx ?? []) {
+  for (const f of def ? softFx(g, def, o.fx).fx : (o.fx ?? [])) {
     switch (f[0]) {
       case 'cash': v += f[1] * S; break;
       case 'cost': case 'tax': v -= f[1] * S; break;
@@ -527,6 +549,10 @@ function outcomeValue(g: GameState, o: Outcome): number {
       case 'debtCall': v -= f[1] * S * 0.5; break;
       case 'personLeave': v -= 0.1 * S; break;
       case 'valuation': v += (f[1] / 100) * S * 0.5; break;
+      case 'hold': v -= (f[1] / 100) * f[2] * S * 0.02; break;
+      // what a flag buys later (flagData.ts), for up to ten years
+      case 'flag': v += (FLAGS[f[1]]?.worth ?? 0) * Math.min(40, f[2] ?? 40) * S; break;
+      case 'unflag': v -= (FLAGS[f[1]]?.worth ?? 0) * clamp((g.flags[f[1]] ?? -1) - g.turn + 1, 0, 40) * S; break;
     }
   }
   return v;
@@ -554,14 +580,18 @@ function boosted(g: GameState, ctx: EventCtx, o: Outcome): number {
 
 const FATAL = new Set(['sellCompany', 'takeover', 'oust', 'takePrivate']);
 /** Expected value of an option by the engine's own yardstick (used by bots and the balance harness, never shown). */
-export function optionEV(g: GameState, pe: PendingEvent, i: number): number {
-  const opt = EVENT[pe.id].opts[i];
+export function optionEV(g: GameState, pe: PendingEvent, i: number, depth = 1): number {
+  const def = EVENT[pe.id];
+  const opt = def.opts[i];
   const ws = opt.out.map((o) => boosted(g, pe.ctx, o));
   const tot = ws.reduce((a, b) => a + b, 0) || 1;
   let ev = 0;
   opt.out.forEach((o, k) => {
     const fatal = (o.fx ?? []).some((f) => f[0] === 'special' && FATAL.has(f[1]));
-    ev += ((fatal ? -1e15 : outcomeValue(g, o)) * ws[k]) / tot;
+    let v = fatal ? -1e15 : outcomeValue(g, o, def);
+    // a follow-up counts at its best answer, one card deep: a bribe is only cheap if the probe never comes
+    if (depth > 0) for (const [id, , p] of o.chain ?? []) if (EVENT[id]) v += (p ?? 1) * Math.max(...EVENT[id].opts.map((_, j) => optionEV(g, { ...pe, id, ctx: chainCtx(pe.ctx, id) }, j, depth - 1)));
+    ev += (v * ws[k]) / tot;
   });
   return ev;
 }
@@ -668,12 +698,14 @@ export function resolveEvent(g: GameState, uid: number, optIdx: number): EventRe
     if (ws[i] > 0 && r <= 0) { pick = i; break; } // a zero weight is never picked, even when the draw is exactly 0 (as weighted())
   }
   const out = opt.out[pick];
-  const vals = opt.out.map((o) => outcomeValue(g, o));
+  const vals = opt.out.map((o) => outcomeValue(g, o, def));
   const luck = opt.out.length > 1 ? vals[pick] - vals.reduce((s, v, i) => s + (v * ws[i]) / tot, 0) : 0;
   const text = fill(g, out.text, pe.ctx);
   const title = fill(g, def.title, pe.ctx);
   const choice = fill(g, opt.label, pe.ctx);
-  const effects = applyFx(g, out.fx ?? [], pe.ctx);
+  const soft = softFx(g, def, out.fx);
+  const effects = applyFx(g, soft.fx, pe.ctx);
+  if (soft.by) effects.push(`${FLAGS[soft.by]?.absorbs ?? 'Your preparation'} absorbed half the shock`);
   for (const [id, delay, p] of out.chain ?? []) if (chance(g, p ?? 1)) scheduleEvent(g, id, delay, chainCtx(pe.ctx, id));
   g.queue = g.queue.filter((e) => e.uid !== uid);
   if (g.status !== 'playing') { // that choice ended the game (a sale, a takeover), a kept-going one included
@@ -708,7 +740,7 @@ export function lowStakes(g: GameState, pe: PendingEvent): boolean {
     for (const o of opt.out) {
       if ((o.fx ?? []).some((f) => (f[0] === 'special' && !SAFE_SPECIALS.has(f[1])) || ['equity', 'loan', 'debtCall', 'dilute', 'valuation', 'personLeave', 'mnaTarget'].includes(f[0]))) return false;
       const m = outcomeCash(g, pe.ctx, o);
-      if (m.finance !== 0 || Math.abs(m.spend) > cap || Math.abs(outcomeValue(g, o)) > cap) return false;
+      if (m.finance !== 0 || Math.abs(m.spend) > cap || Math.abs(outcomeValue(g, o, def)) > cap) return false;
     }
   }
   return true;
@@ -721,8 +753,8 @@ export function delegateChoice(g: GameState, pe: PendingEvent): number {
   let best = -1, bestKey: [number, number] = [-Infinity, -Infinity];
   def.opts.forEach((opt, i) => {
     if (!evalCond(g, opt.req, pe.ctx)) return;
-    const worst = Math.min(...opt.out.map((o) => outcomeValue(g, o)));
-    const avg = opt.out.reduce((s, o) => s + outcomeValue(g, o), 0) / opt.out.length;
+    const worst = Math.min(...opt.out.map((o) => outcomeValue(g, o, def)));
+    const avg = opt.out.reduce((s, o) => s + outcomeValue(g, o, def), 0) / opt.out.length;
     if (worst > bestKey[0] + 1e-9 || (Math.abs(worst - bestKey[0]) <= 1e-9 && avg > bestKey[1])) {
       best = i;
       bestKey = [worst, avg];
@@ -750,7 +782,7 @@ export function autoDelegate(g: GameState): EventResult[] {
   return out;
 }
 
-const FX_KINDS = new Set(['cash', 'cost', 'flat', 'capex', 'morale', 'culture', 'brand', 'rbrand', 'rep', 'esg', 'tech', 'skill', 'loyalty', 'demand', 'market', 'wages', 'inputs', 'capacity', 'prod', 'attrition', 'staff', 'share', 'hostility', 'relation', 'rivalCash', 'rivalTech', 'rivalBrand', 'rivalShare', 'gap', 'rate', 'infl', 'commodity', 'energyIdx', 'sentiment', 'spread', 'fx', 'regionGap', 'flag', 'unflag', 'personLeave', 'debtCall', 'rateUp', 'waive', 'equity', 'loan', 'dilute', 'valuation', 'writeoff', 'invLoss', 'ppeLoss', 'tax', 'nol', 'mnaTarget', 'discover', 'special']);
+const FX_KINDS = new Set(['cash', 'cost', 'flat', 'capex', 'morale', 'culture', 'brand', 'rbrand', 'rep', 'esg', 'tech', 'skill', 'loyalty', 'demand', 'market', 'wages', 'inputs', 'capacity', 'prod', 'attrition', 'staff', 'share', 'hold', 'hostility', 'relation', 'rivalCash', 'rivalTech', 'rivalBrand', 'rivalShare', 'gap', 'rate', 'infl', 'commodity', 'energyIdx', 'sentiment', 'spread', 'fx', 'regionGap', 'flag', 'unflag', 'personLeave', 'debtCall', 'rateUp', 'waive', 'equity', 'loan', 'dilute', 'valuation', 'writeoff', 'invLoss', 'ppeLoss', 'tax', 'nol', 'mnaTarget', 'discover', 'special']);
 /** Validate the deck (used by tests): returns a list of problems. */
 export function validateEvents(): string[] {
   const errs: string[] = [];

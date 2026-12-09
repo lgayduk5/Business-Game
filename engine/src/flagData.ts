@@ -28,6 +28,6 @@ export const FLAGS: Record<string, FlagDef> = {
   localised: { text: 'Tariffs and supply shocks halved', absorbs: 'Local supply', worth: 0.002 },
   controls: { text: 'Fraud cannot recur; misstated figures are less likely', worth: 0.0005 },
   privacy: { text: 'A data breach is less likely to end in court', worth: 0.0005 },
-  certified: { text: 'Enterprise and public buyers more likely to sign; no re-audit needed', worth: 0.001 },
+  certified: { text: 'Enterprise and public buyers more likely to sign', worth: 0.001 },
   cloudLock: { text: 'Committed to one cloud provider' },
 };

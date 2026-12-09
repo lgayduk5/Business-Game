@@ -1,4 +1,4 @@
-// Modifiers: temporary effects from events, and standing effects from active investments.
+// Modifiers: temporary effects from events, and standing effects from active investments, policies and event flags.
 import { FLAGS } from './flagData';
 import { POLICY } from './policyData';
 import { CITY, INV } from './content';

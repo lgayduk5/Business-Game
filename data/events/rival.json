@@ -216,6 +216,7 @@
     "text": "Your main supplier in {region} has signed an exclusive with {rival}. Your contract ends next quarter.",
     "w": 0,
     "bind": ["rival"],
+    "soften": ["resilient"],
     "opts": [
       {
         "label": "Find another source",
@@ -329,8 +330,8 @@
       },
       {
         "label": "Lock in your customers",
-        "hint": "Long contracts at a small discount.",
-        "out": [{ "text": "Most of your base signs up before the party.", "fx": [["demand", -2, 4, "office"], ["flag", "lockin", 8]] }]
+        "hint": "Long contracts at a small discount: for two years, customers there leave half as fast.",
+        "out": [{ "text": "Most of your base signs up before the party.", "fx": [["demand", -2, 4, "office"], ["hold", -50, 8, "office"]] }]
       },
       { "label": "Do nothing", "hint": "Competition is normal.", "out": [{ "text": "You send flowers.", "fx": [["relation", 3]] }] }
     ],
@@ -456,7 +457,7 @@
           {
             "text": "Margins improve at once.",
             "fx": [["special", "priceUp", 8], ["special", "cartel"], ["flag", "cartel", 24]],
-            "chain": [["cartel_probe", 6, 0.6]]
+            "chain": [["cartel_probe", 6, 0.45], ["cartel_probe", 16, 0.3]]
           }
         ]
       },
@@ -480,12 +481,18 @@
     "title": "Dawn raid",
     "text": "Investigators arrived at seven this morning with a warrant covering all pricing communications for the last two years.",
     "w": 0,
+    "cond": { "flag": "cartel" },
     "bind": ["rival"],
     "opts": [
       {
         "label": "Confess first",
         "hint": "Apply for leniency before {rival} does.",
-        "out": [{ "text": "Reduced fine, full humiliation.", "fx": [["cost", 0.1, "other"], ["rep", -8], ["hostility", 3], ["special", "priceDown", 8]] }]
+        "out": [
+          {
+            "text": "Reduced fine, full humiliation.",
+            "fx": [["cost", 0.1, "other"], ["rep", -8], ["hostility", 3], ["special", "priceDown", 8], ["unflag", "cartel"]]
+          }
+        ]
       },
       {
         "label": "Deny everything",
@@ -495,7 +502,7 @@
           {
             "w": 0.7,
             "text": "{rival} confessed first. You take the full penalty.",
-            "fx": [["cost", 0.4, "other"], ["rep", -15], ["special", "priceDown", 8]]
+            "fx": [["cost", 0.4, "other"], ["rep", -15], ["special", "priceDown", 8], ["unflag", "cartel"]]
           }
         ]
       }
