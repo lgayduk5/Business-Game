@@ -131,7 +131,7 @@
       },
       {
         "label": "Buy covenant headroom",
-        "hint": "Pay a fee now to secure three quarters of optionality.",
+        "hint": "Pay a fee now, and the bank will not test your covenants for three quarters.",
         "out": [{ "text": "The bank agrees, for a price.", "fx": [["spread", 2], ["cost", 0.02, "other"], ["waive"]] }]
       },
       {

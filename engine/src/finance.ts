@@ -146,7 +146,7 @@ export function refreshLoanOffers(g: GameState) {
   const cashFlowCap = cap.cashFlow;
   if (cashFlowCap > 200_000) offers.push({ id: id(), kind: 'term', name: `${bank()} term loan`, max: cashFlowCap, spread, fixedRate: 0, floating: true, term: 20, amortizing: true,
     maxLeverage: Math.round((r.maxLev + 1) * 10) / 10, minCoverage: r.score >= 58 ? 2.5 : 1.8,
-    note: 'Floating rate, repaid in equal instalments over five years. Covenants are tested every quarter.' });
+    note: 'Floating rate, repaid in equal instalments over five years. Covenants are tested every quarter, starting at the end of the quarter after next.' });
   const assetCap = Math.max(0, 0.6 * netPpe - b.debt) * tight;
   if (assetCap > 200_000) offers.push({ id: id(), kind: 'equipment', name: `${bank()} asset-backed loan`, max: assetCap, spread: spread + 0.6, fixedRate: Math.round((g.macro.rate + spread + 1.2) * 20) / 20, floating: false, term: 28, amortizing: true,
     minCash: Math.round(assetCap * 0.03), note: 'Fixed rate, secured on plant and equipment. No leverage covenant, but you must keep a minimum cash balance.' });
@@ -174,6 +174,7 @@ export function takeLoan(g: GameState, offerId: string, amount: number): ActionR
   const drawn = o.kind === 'revolver' ? 0 : amount;
   const loan: Loan = {
     id: 'ln' + nextUid(g), kind: o.kind, name: o.name, principal: drawn, limit: o.kind === 'revolver' ? amount : 0, spread: o.spread, fixedRate: o.fixedRate, floating: o.floating,
+    // waivedUntil is inclusive: no test at the close of this quarter or the next (the term loan's note says so)
     start: g.turn, maturity: g.turn + o.term, amort: o.amortizing ? drawn / o.term : 0, maxLeverage: o.maxLeverage, minCoverage: o.minCoverage, minCash: o.minCash, breaches: 0, waivedUntil: g.turn + 1,
   };
   c.loans.push(loan);
