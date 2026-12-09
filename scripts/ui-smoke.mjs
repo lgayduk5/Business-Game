@@ -114,7 +114,15 @@ try {
     await tap('[data-a=endTurn]'); await page.waitForSelector('.modal [data-a=choose]');
     const cardCues = await page.evaluate(() => window.__gc.cues.slice());
     if (!cardCues.includes('decision')) errors.push(`${name}: a decision card with music on played the cues ${cardCues.join(', ') || 'none'}, expected decision`);
-    await tap('.modal [data-a=choose]'); await tap('.modal [data-a=eventDone]');
+    // a card answered and the page reloaded as soon as the outcome shows: the answer is kept and the card is not offered
+    // again (the save used to wait for a pause in the clicking, so a player could see the outcome, reload and choose again)
+    const decided = () => page.evaluate(() => ({ log: window.__gc.ui.g.eventLog.length, queue: window.__gc.ui.g.queue.length }));
+    const asked = await decided();
+    await page.locator('.modal [data-a=choose]').first().click(); await page.waitForSelector('.modal [data-a=eventDone]');
+    await page.reload(); await page.waitForSelector('.title');
+    await tap('[data-a=loadSlot]'); await page.waitForSelector('.shell');
+    const kept = await decided();
+    if (kept.log !== asked.log + 1 || kept.queue !== asked.queue - 1) errors.push(`${name}: a card answered just before a reload was lost (decisions ${asked.log} → ${kept.log}, cards waiting ${asked.queue} → ${kept.queue})`);
     await page.locator('.n').first().click(); await page.waitForTimeout(150); await shot('08-tooltip');
     await page.mouse.click(5, 300);
     // keyboard: five steps on the price slider must move it five steps (focus survives each re-render)

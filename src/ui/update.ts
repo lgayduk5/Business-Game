@@ -13,7 +13,9 @@ function offer(worker: ServiceWorker) {
   const [reload, later] = el.querySelectorAll('button');
   reload.addEventListener('click', async () => {
     reload.disabled = true;
-    await persist.now();
+    // saved even unchanged: a game opened from a slot has no autosave yet to carry on from
+    if (ui.g && ui.screen === 'game') persist.touch(ui.g);
+    await persist.flush();
     try {
       if (ui.g && ui.screen === 'game') sessionStorage.setItem('gc:resume', 'auto:' + ui.g.id);
     } catch {

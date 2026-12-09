@@ -1,7 +1,7 @@
 // Event cards: a situation, options with their trade-offs, then what happened and why it matters.
 import { TERM, delegateEvent, lowStakes, resolveEvent, viewEvent, type EventResult, type GameState } from '@engine';
 import { esc } from '../kit';
-import { on, render, ui } from '../store';
+import { on, render, reveal, ui } from '../store';
 import { modals, tabDots } from '../shell';
 import { nextPrompt } from './modals';
 import { sfx } from '../../audio';
@@ -52,11 +52,14 @@ on('choose', (d) => {
   const cat = CAT[viewEvent(g, pe).def.cat];
   const res = resolveEvent(g, pe.uid, Number(d.i));
   if (!res) return;
-  ui.modal = { kind: 'event', data: { sticky: true, result: res, cat } };
-  sfx.stamp();
-  if (res.luck > 1) sfx.lucky(0.14);
-  else if (res.luck < -1) sfx.unlucky(0.14);
-  render(false);
+  // the outcome shows once it is saved: a reload must not bring the card back to answer again
+  return reveal(() => {
+    ui.modal = { kind: 'event', data: { sticky: true, result: res, cat } };
+    sfx.stamp();
+    if (res.luck > 1) sfx.lucky(0.14);
+    else if (res.luck < -1) sfx.unlucky(0.14);
+    render(false);
+  });
 });
 on('delegate', (d) => {
   const g = ui.g!;
@@ -65,9 +68,11 @@ on('delegate', (d) => {
   const cat = CAT[viewEvent(g, pe).def.cat];
   const res = delegateEvent(g, pe.uid);
   if (!res) return;
-  ui.modal = { kind: 'event', data: { sticky: true, result: { ...res, choice: `${res.choice} (your COO's call)` }, cat } };
-  sfx.stamp();
-  render(false);
+  return reveal(() => {
+    ui.modal = { kind: 'event', data: { sticky: true, result: { ...res, choice: `${res.choice} (your COO's call)` }, cat } };
+    sfx.stamp();
+    render(false);
+  });
 });
 on('eventDone', () => {
   ui.modal = null;

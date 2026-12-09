@@ -5,7 +5,7 @@ import { act, on, persist, render, toast, ui } from '../store';
 import { modals } from '../shell';
 import { afterTurn, menuExtras } from './modals';
 import { startHooks, titleExtras } from './title';
-import { autosave, deleteSave, exportSave, importSave, listSaves, loadFrom, saveTo } from '../../storage/saves';
+import { autosave, check, deleteSave, exportSave, importSave, listSaves, loadFrom, loadGame, metaOf, onMoved, saveTo } from '../../storage/saves';
 import { sfx } from '../../audio';
 
 const ago = (t: number) => {
@@ -17,39 +17,53 @@ export async function refreshSaves() {
 }
 
 // The browser can refuse a save (storage full, or turned off in private browsing): say so, once, rather than
-// let the player find the game gone when the page next opens.
+// let the player find the game gone when the page next opens. A moment late, not to hide what was just done.
 const UNSAVED = 'This game could not be saved: the browser\'s storage is full or turned off. It will be lost when this page closes.';
 let warned = false;
 function kept(ok: boolean) {
-  if (!ok && !warned) toast(UNSAVED, true);
+  if (!ok && !warned) window.setTimeout(() => toast(UNSAVED, true), 1500);
   warned = !ok;
 }
 
-// autosave every quarter, when a game starts, shortly after every decision, and when the app is hidden
-afterTurn.push(async (g) => {
-  kept(await autosave(g));
-});
-let saveTimer = 0;
-async function saveNow() {
-  const g = ui.g;
-  if (!g || ui.busy || ui.screen !== 'game') return;
-  kept(await autosave(g));
-}
-persist.soon = () => {
-  clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => void saveNow(), 700);
+// The game in play is saved through persist (src/ui/store.ts): at once after a decision, a moment after a slider,
+// every quarter before its report shows, when a game starts, and whatever is waiting when the app is hidden.
+persist.write = async (g) => {
+  const r = await autosave(g);
+  if (r === 'moved') return false;
+  kept(r);
+  // the saves list keeps up without reading every save again: Continue offers the game as it now stands
+  const m = metaOf('auto:' + g.id, g);
+  ui.saves = [m, ...ui.saves.filter((s) => s.slot !== m.slot)];
+  return true;
 };
-// also lists the saves again, so the title screen shown after leaving a game offers it at its latest quarter
-persist.now = () => {
-  clearTimeout(saveTimer);
-  return saveNow().then(refreshSaves);
-};
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') void persist.now();
-});
-window.addEventListener('pagehide', () => void persist.now());
+afterTurn.push(async (g) => void (await persist.now(g)));
 startHooks.push(() => {
-  if (ui.g) void autosave(ui.g).then(kept).then(refreshSaves);
+  if (ui.g) void persist.now(ui.g);
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') void persist.flush();
+  else if (ui.g && ui.screen === 'game') void check(ui.g.id);
+});
+window.addEventListener('pagehide', () => void persist.flush());
+// back from the browser's page cache: the game may have been played on elsewhere meanwhile
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted && ui.g && ui.screen === 'game') void check(ui.g.id);
+});
+// Another tab has saved this game since this one did. Stop here rather than play on a copy that can no longer be
+// saved (or, in Ironman, take back what was decided there).
+onMoved((id) => {
+  if (ui.g?.id !== id || ui.screen !== 'game' || ui.modal?.kind === 'moved') return;
+  ui.modal = { kind: 'moved', data: { sticky: true } };
+  render();
+});
+modals.moved = () => `<h2>This game was continued in another tab</h2>
+  <p>This tab has stopped, so that the game goes on in one place only. Carry on in the other tab, or go back to the title to open the game here as it now stands.</p>
+  <div class="row end"><button class="btn go" data-a="movedOk">Back to title</button></div>`;
+on('movedOk', async () => {
+  ui.modal = null;
+  ui.screen = 'title';
+  await refreshSaves();
+  render(false);
 });
 
 titleExtras.push(() => {
@@ -92,7 +106,8 @@ on('loadMenu', async () => {
   render();
 });
 on('loadSlot', async (d) => {
-  const g = await loadFrom(d.slot!);
+  await persist.flush(); // the game being left keeps its last changes
+  const g = await loadGame(d.slot!);
   if (!g) return toast('That save could not be read.', true);
   sfx.page();
   enter(g);
@@ -133,11 +148,11 @@ on('import', async (_d, el) => {
   if (!file) return;
   try {
     const g = await importSave(file);
-    const ok = await saveTo('auto:' + g.id, g);
+    await persist.now(g);
     await refreshSaves();
     sfx.page();
     enter(g);
-    toast(ok ? `Imported ${g.company.name}, ${turnLabel(g.turn)}.` : UNSAVED, !ok);
+    toast(`Imported ${g.company.name}, ${turnLabel(g.turn)}.`);
   } catch (e) {
     toast((e as Error).message, true);
   }

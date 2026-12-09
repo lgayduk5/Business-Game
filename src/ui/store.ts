@@ -1,6 +1,7 @@
 // App state, render loop, event delegation and the bridge to the engine worker.
 import { pruneStale, runQuarters, type ActionResult, type Difficulty, type FounderId, type GameState, type IndustryId, type RegionId } from '@engine';
 import { fmtLive, getTip, resetTips } from './kit';
+import { saver } from '../storage/saver';
 import { sfx } from '../audio';
 
 export type Tab = 'hq' | 'map' | 'ops' | 'corp' | 'intel';
@@ -34,20 +35,56 @@ export const markHooks: (() => void)[] = [];
 export function mark(key: string) {
   if (ui.g && !ui.g.counters['tut:' + key]) {
     ui.g.counters['tut:' + key] = 1;
+    if (ui.screen === 'game') persist.touch(ui.g); // goes with the next save
     for (const h of markHooks) h();
   }
 }
 const handlers: Record<string, Handler> = {};
 /**
- * Persistence hooks, wired up by the saves screen. Anything the player does in a game is saved shortly
- * afterwards (soon) and at once when the app is hidden or closed (now), so a phone that kills the tab
- * mid-quarter loses nothing.
+ * Saving the game in play (the saves screen supplies the write). A decision is saved at once, a slider a moment after
+ * it stops moving (within a few seconds however long it moves), and whatever is waiting when the app is hidden or
+ * closed: a reload, or a phone that kills the tab, loses nothing the player has seen.
  */
-export const persist = { soon: (): void => undefined, now: (): Promise<void> => Promise.resolve() };
-function afterHandler(r: void | Promise<void>) {
-  void Promise.resolve(r).finally(() => {
-    if (ui.g && ui.screen === 'game') persist.soon();
+export const persist = saver<GameState>((g) => g.id);
+// After these there is nothing to save. They only look (tabs, dialogs, the glossary, sound), and must not put off a
+// save that is due; or they save the game themselves (a quarter before its report shows, a new or imported game).
+const NO_SAVE = new Set([
+  'tab', 'sub', 'corpGroup', 'stmt', 'chartLine', 'office', 'city', 'rival', 'menu', 'close', 'howTo', 'term', 'postmortem',
+  'showOver', 'openEvent', 'reportDone', 'eventDone', 'askQuit', 'askBid', 'askClose', 'askLayoff', 'layoffN', 'layoffAll',
+  'askFire', 'askDivision', 'loadMenu', 'saveMenu', 'delSlot', 'doDelSlot', 'saveSlot', 'export', 'loadSlot', 'sounds',
+  'soundLevel', 'sfxTry', 'music', 'copyCode', 'gq', 'loanAmt', 'eqPct', 'buildAmt', 'scenarios', 'scenario', 'campaign',
+  'chapterBrief', 'daily', 'movedOk',
+  'endTurn', 'fastForward', 'import', 'quit', 'wzNext', 'dailyStart', 'startScenario', 'chapter',
+]);
+/** The game's dice (its rng state) as the handler running now began. */
+let rolled: number | undefined;
+/** The handler running now has saved the game with its outcome already (see reveal). */
+let revealed = false;
+/** Outcomes waiting for their save: input waits too (a few milliseconds). */
+let holding = 0;
+function dispatch(name: string, fn: Handler, d: DOMStringMap, el: HTMLElement, slider = false) {
+  rolled = ui.g?.rng;
+  revealed = false;
+  void Promise.resolve(fn(d, el)).finally(() => {
+    const g = ui.g;
+    if (!g || ui.screen !== 'game' || revealed || NO_SAVE.has(name)) return;
+    // a slider can wait for the player to stop moving it, unless it rolled the dice; anything else is saved now
+    // (on the next tick: the screen updates first)
+    persist.soon(g, slider && g.rng === rolled ? undefined : 0);
   });
+}
+/**
+ * Show what the dice (or a card) decided once the game is saved with it, so that reloading the page cannot take it
+ * back and try again: in Ironman above all. Nothing is shown if another tab has played the game on meanwhile.
+ */
+export function reveal(show: () => void): Promise<void> {
+  const g = ui.g;
+  if (!g) return Promise.resolve(show());
+  revealed = true;
+  holding++;
+  // a write takes milliseconds; one the browser never finishes must not freeze the game
+  const late = new Promise<boolean>((r) => setTimeout(() => r(true), 4000));
+  return Promise.race([persist.now(g), late]).then((ok) => void (ok && show()), () => show()).finally(() => void holding--);
 }
 export const on = (name: string, fn: Handler) => (handlers[name] = fn);
 
@@ -109,12 +146,16 @@ export function toast(msg: string, bad = false) {
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => el.remove(), bad ? 4200 : 2800);
 }
-/** Run an engine action, tell the player what happened, re-render. */
+/** Run an engine action, tell the player what happened, re-render. An outcome the dice decided shows once saved. */
 export function act(r: ActionResult, sound?: () => void) {
   if (ui.g) pruneStale(ui.g); // a card about an office just closed, or a rival just bought, no longer applies
-  toast(r.msg, !r.ok);
-  if (r.ok) sound?.();
-  render();
+  const show = () => {
+    toast(r.msg, !r.ok);
+    if (r.ok) sound?.();
+    render();
+  };
+  if (ui.g && ui.g.rng !== rolled) void reveal(show);
+  else show();
   return r.ok;
 }
 
@@ -159,12 +200,12 @@ export function initEvents() {
       // While a quarter resolves, and behind an open dialog, nothing can be pressed. The mouse cannot reach those
       // controls, but the keyboard can: focus stays on End quarter, so Enter played another quarter under the report.
       const modal = document.querySelector('#app .modal');
-      if (ui.busy || (modal && !modal.contains(a) && !inTip)) return;
+      if (ui.busy || holding || (modal && !modal.contains(a) && !inTip)) return;
       const fn = handlers[a.dataset.a!];
       mark('act:' + a.dataset.a);
       if (a.dataset.a === 'tab') mark('tab:' + a.dataset.v);
       if (a.dataset.a === 'sub') mark(`sub:${a.dataset.k}:${a.dataset.v}`);
-      if (fn) afterHandler(fn(a.dataset, a));
+      if (fn) dispatch(a.dataset.a!, fn, a.dataset, a);
       return;
     }
     if (t.classList.contains('scrim') && ui.modal && !ui.modal.data?.sticky) {
@@ -175,9 +216,12 @@ export function initEvents() {
   document.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement;
     const name = t.dataset?.c;
-    if (ui.busy) return; // the quarter's result replaces the game, so a change made now would be silently lost
+    if (ui.busy || holding) return; // the quarter's result replaces the game, so a change made now would be silently lost
+    // nor behind a dialog: a slider keeps keyboard focus under it (and a tab stopped for another one must not play on)
+    const modal = document.querySelector('#app .modal');
+    if (modal && !modal.contains(t)) return;
     if (name) mark('act:' + name);
-    if (name && handlers[name]) afterHandler(handlers[name]({ ...t.dataset, value: t.value } as DOMStringMap, t));
+    if (name && handlers[name]) dispatch(name, handlers[name], { ...t.dataset, value: t.value } as DOMStringMap, t, true);
   });
   document.addEventListener('input', (e) => {
     const t = e.target as HTMLInputElement;
