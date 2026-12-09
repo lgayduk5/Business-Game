@@ -236,7 +236,7 @@ export function finalGrade(g: GameState): FinalGrade {
   const x = (n: number) => (n >= 10 ? n.toFixed(0) : n.toFixed(1)) + '×';
   return {
     grade, label, score, won: (grade === 'A' || grade === 'B'), rank, companies: alive.length + 1, multiple, goal, market, founderValue: founderWealth(g), received: received * g.macro.cpi,
-    rows: [[`${byGrowth ? `Rank by growth (your business ${x(myGrowth)} in real terms)` : `Rank by value${companyPaid(g) > 0 ? ', counting dividends paid' : ''}`}: ${rank} of ${alive.length + 1}`, `${rankPts} of 40`, rankPts],
+    rows: [[`${byGrowth ? `Rank by growth (your business ${x(myGrowth)} in real terms)` : `Rank by value${companyPaid(g) > 0 || g.rivals.some((r) => rivalPaid(g, r) > 0) ? ', with what each company has paid its owners' : ''}`}: ${rank} of ${alive.length + 1}`, `${rankPts} of 40`, rankPts],
       [`Your stake${received > 0 ? ' and dividends' : ''} grew ${x(multiple)} in real terms; the typical rival's owners ${x(market)}`, `${wealthPts.toFixed(0)} of 35`, wealthPts],
       [`Closest goal reached ${pct(goal)}`, `${goalPts.toFixed(0)} of 25`, goalPts],
       ...(capped ? [[`Not enough growth for an A or B (${sprint ? 'stake 1.25× and revenue 1.5×' : 'stake 3× and revenue 2×'} in real terms)`, 'grade stops at C', 0] as [string, string, number]] : [])],
