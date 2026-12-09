@@ -1,10 +1,10 @@
 // Corporate finance: valuation, credit rating, debt and covenants, equity rounds, IPO, share price.
 import * as B from './books';
 import { CITY, FOUNDER, INDUSTRIES, INV, NAMES } from './content';
-import { invSum, news, tempMod } from './mods';
+import { invSum, news, stageQ, tempMod } from './mods';
 import { DIFF, SPRINT_BARS } from './difficulty';
 import { companyHeadcount, exec, execBonus } from './people';
-import type { ActionResult, CapTable, Company, GameState, IndustryId, Loan, LoanOffer, NewPlant, Office, Rival } from './types';
+import type { ActionResult, ActiveInvestment, CapTable, Company, GameState, IndustryId, Loan, LoanOffer, NewPlant, Office, Rival } from './types';
 import { clamp, money, nextUid, normal, pick, randRange } from './util';
 
 const RATINGS: [number, string, number, number][] = [
@@ -276,16 +276,67 @@ export function newPlant(ind: IndustryId, cost: number, done: number, office?: o
   return office && INDUSTRIES[ind].grid ? { cost, done, rev: [] } : { cost, done };
 }
 
-/** Risk-adjusted value of staged R&D still in progress (mostly matters for biotech). */
-export function pipelineValue(g: GameState): number {
+/**
+ * What investors add at each stage gate passed, beyond the odds. Passing a gate that had a chance p makes what went in
+ * worth 1/p as much (that risk is gone); the premium is for the prize ahead. Without it R&D would be a fair coin flip
+ * that creates nothing; with it, a programme that keeps passing its gates earns a return on what went into each stage.
+ */
+const EXP = (globalThis as any).process?.env ?? {}; // TEMP experiment knobs
+export const GATE_PREMIUM = Number(EXP.EXP_R ?? 1.35);
+/** Quarters over which a finished project's value passes into the accounts, as its sales and technology arrive. */
+export const DONE_CARRY_Q = 8;
+/** A partner licensing a project pays this share of its risk-adjusted value: the rest is its price for taking the risk. */
+export const LICENSE_SHARE = 0.9;
+
+export interface ProjectValue {
+  spent: number; // put into the project so far (for one the game began with, what its finished stages cost)
+  gates: { name: string; p: number; mark: number }[]; // gates passed; each multiplied the project's value by its mark
+  risked: number; // spent, marked up at each gate passed
+  value: number; // what investors pay for it today: the mark-ups move with the market's mood, the spending does not
+  carry: number; // share of a finished project's value still carried (1 while in development)
+}
+
+/**
+ * A staged project's risk-adjusted value, built from what was spent on it. A stage's spending counts at cost while
+ * the stage runs; when its gate is passed, everything in the project is marked up by GATE_PREMIUM ÷ the chance of
+ * passing (a 40% gate: ×3.4). A failed gate takes it to nothing. So starting or stopping a project moves no value, and a
+ * project that has passed nothing is worth what was spent on it (it used to be valued at chance × 40 × its sizing cost
+ * from the first day, which a free start and a free stop turned into value from nothing). A finished project keeps its
+ * value at completion, less an eighth a quarter, while its benefits reach the accounts (it used to vanish at once).
+ */
+export function projectValue(g: GameState, inv: ActiveInvestment): ProjectValue {
+  const def = INV[inv.def];
+  const out: ProjectValue = { spent: 0, gates: [], risked: 0, value: 0, carry: 0 };
+  const done = inv.state === 'active';
+  if (!def?.stages || (inv.state !== 'ramp' && !done)) return out;
+  const passed = done ? def.stages.length : inv.stage;
   let v = 0;
-  for (const inv of g.company.investments) {
-    const def = INV[inv.def];
-    if (!def?.stages || inv.state !== 'ramp') continue;
-    let p = 1;
-    for (let i = inv.stage; i < def.stages.length; i++) p *= def.stages[i].p;
-    v += p * inv.upfront * 40 * g.macro.sentiment;
+  for (let i = 0; i < passed; i++) {
+    const st = def.stages[i];
+    const mark = GATE_PREMIUM / st.p;
+    out.spent += st.cost * inv.upfront;
+    v = (v + st.cost * inv.upfront) * mark;
+    out.gates.push({ name: st.name, p: st.p, mark });
   }
+  if (!done) {
+    const st = def.stages[passed];
+    const q = stageQ(g, st);
+    const now = st.cost * inv.upfront * clamp((q - inv.stageLeft) / q, 0, 1);
+    out.spent += now;
+    v += now;
+  }
+  out.risked = v;
+  out.carry = done ? Math.max(0, 1 - inv.age / DONE_CARRY_Q) : 1;
+  out.value = (out.spent + (v - out.spent) * g.macro.sentiment) * out.carry;
+  return out;
+}
+/** A project with results: it has passed at least one stage gate. */
+export const provenProject = (inv: ActiveInvestment) => !!INV[inv.def]?.stages && (inv.state === 'active' || (inv.state === 'ramp' && inv.stage > 0));
+
+/** Risk-adjusted value of staged R&D (mostly matters for biotech); `proven`: only projects that have passed a gate. */
+export function pipelineValue(g: GameState, proven = false): number {
+  let v = 0;
+  for (const inv of g.company.investments) if (!proven || provenProject(inv)) v += projectValue(g, inv).value;
   return v;
 }
 
@@ -331,7 +382,7 @@ export function valueCompany(x: ValueInputs): { equity: number; parts: Record<st
   const rateF = clamp(1 - 0.04 * (x.rate - 3), 0.75, 1.15);
   const ops = ((1 - ebitdaW) * byRev + ebitdaW * byEbitda) * qualityF * x.sentiment * rateF;
   const pipeline = x.pipeline ?? 0, promise = x.promise ?? 0, assets = x.assets ?? 0, cip = x.cip ?? 0;
-  const ev = Math.max(ops + pipeline + cip, promise, assets);
+  const ev = EXP.EXP_ADD ? Math.max(ops + cip, promise, assets) + pipeline : Math.max(ops + pipeline + cip, promise, assets);
   const minority = x.minority ?? 0;
   const equity = Math.max(0, ev + x.cash - x.debt - minority);
   return {
@@ -417,7 +468,7 @@ export function valuation(g: GameState): { equity: number; parts: Record<string,
     // a plant being built is carried at cost until it runs (without this, building one on borrowed money wiped out the
     // equity until the plant came online: the loan counted at once, the plant not at all)
     cip: plantAtCost(g),
-    promise: 2.2e6 * g.macro.cpi * sentiment * (1 + companyHeadcount(c) / 40) * Math.exp(-g.turn / 24),
+    promise: 2.2e6 * g.macro.cpi * sentiment * (1 + companyHeadcount(c) / 40) * Math.exp(-g.turn / 24) * (c.primary === 'biotech' ? Number(EXP.EXP_PROM ?? 1) : 1),
     assets: 0.5 * (b.ppe - b.accDep) + 0.6 * b.ar + 0.4 * b.inventory,
     // the funds' stakes, valued as the market values the rest of the company (no infrastructure-fund premium)
     minority: c.offices.reduce((s, o) => s + (o.minority ?? 0) * plantEquity(g, o, 1), 0),
@@ -476,9 +527,11 @@ export function refreshEquityOffer(g: GameState) {
   const costs = last ? Math.max(1, last.pnl.revenue - last.ebitda) : 1;
   const runway = c.books.cash / costs;
   // Investors need a story — growth, a pipeline, or a young company with promise — and a reason you need the money.
-  // a drug pipeline is a growth story in its own right
-  const story = pipelineValue(g) > 0.3 * Math.max(1, c.valuation) ? Math.max(growth, 0.35) : growth;
-  const appetite = DIFF[g.difficulty].appetite + equityAppetite(s, story, runway) + (g.turn < 8 ? 0.5 : 0) + (pipelineValue(g) > 0 ? 0.35 : 0);
+  // A pipeline with results (a project past a stage gate) is a growth story in its own right; one that has only been
+  // started is not (counting any pipeline let a project started this quarter, and stopped after the raise, buy the round).
+  const proven = EXP.EXP_APP === 'old' ? pipelineValue(g) : pipelineValue(g, true);
+  const story = proven > 0.3 * Math.max(1, c.valuation) ? Math.max(growth, 0.35) : growth;
+  const appetite = DIFF[g.difficulty].appetite + equityAppetite(s, story, runway) + (g.turn < 8 ? 0.5 : 0) + (proven > 0 ? 0.35 : 0);
   if (appetite < 0.2) return;
   const enthusiasm = clamp(randRange(g, 0.85, 1.12) * (0.9 + 0.15 * Math.min(1, appetite)), 0.7, 1.25);
   // They price the business and take the cash at face value.

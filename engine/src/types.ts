@@ -229,6 +229,7 @@ export interface InvestmentDef {
   unique?: boolean; // only one at a time per scope
   lesson: string;
   moonshot?: boolean;
+  licensable?: boolean; // a staged project a partner will take on (licenseOut): drugs
 }
 
 export interface ScenarioDef {

@@ -3,6 +3,9 @@ import { POLICY } from './policyData';
 import { CITY, INV } from './content';
 import type { ActiveInvestment, GameState, InvFx, InvestmentDef, Office, RegionId, TempMod } from './types';
 
+/** How many quarters a stage of a staged project takes. A Sprint compresses development to half (at the same total cost). */
+export const stageQ = (g: GameState, st: { q: number }) => (g.rules?.sprint ? Math.max(1, Math.ceil(st.q / 2)) : st.q);
+
 /** Fraction (0..1) of an investment's full effect delivered at its current age. */
 export function curveMult(def: InvestmentDef, inv: ActiveInvestment): number {
   if (inv.state !== 'active') return 0;

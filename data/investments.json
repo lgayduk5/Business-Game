@@ -573,7 +573,8 @@
       { "name": "Phase III", "q": 6, "cost": 1.6, "p": 0.6 },
       { "name": "Approval", "q": 2, "cost": 0.15, "p": 0.9 }
     ],
-    "lesson": "Value a pipeline by multiplying the prize by the chance of reaching it and discounting for time. Then run several candidates, because any single one will probably fail."
+    "lesson": "A programme is worth more each time it clears a gate, and most after the gates it was least likely to clear: that is de-risking. Run several candidates, because any single one will probably fail.",
+    "licensable": true
   },
   {
     "id": "process_innovation",
