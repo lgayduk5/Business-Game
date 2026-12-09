@@ -95,7 +95,7 @@
       "soften": {
         "type": "array",
         "items": { "type": "string", "description": "Flag name" },
-        "description": "Flags whose holders take half of this card's shocks: dearer inputs, lost capacity, productivity and demand"
+        "description": "Flags whose holders take half of this card's shocks: dearer inputs, lost capacity, productivity, demand and share"
       }
     },
     "required": ["id", "cat", "title", "text", "opts", "lesson"],

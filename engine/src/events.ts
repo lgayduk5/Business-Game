@@ -515,7 +515,7 @@ export function applyFx(g: GameState, fx: Fx[], ctx: EventCtx): string[] {
 }
 
 /** The kinds of shock a card's `soften` flag halves, by the sign that hurts: dearer inputs, lost output, lost customers. */
-const SOFT: Partial<Record<Fx[0], number>> = { inputs: 1, capacity: -1, prod: -1, demand: -1, market: -1 };
+const SOFT: Partial<Record<Fx[0], number>> = { inputs: 1, capacity: -1, prod: -1, demand: -1, market: -1, share: -1 };
 /** An outcome's effects for this company: halved shocks if it holds a flag the card names in `soften`, and which flag did it. */
 export function softFx(g: GameState, def: EventDef, fx: Fx[] = []): { fx: Fx[]; by?: string } {
   const by = def.soften?.find((f) => hasFlag(g, f));

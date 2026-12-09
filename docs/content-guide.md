@@ -40,7 +40,13 @@ To add a new events *file*, also add one import line in `engine/src/content.ts`.
   plus `cashS` on options (cash of at least that many × S).
 - `out` lists weighted outcomes. `boost: [stat, threshold, multiplier]` multiplies an outcome's weight when the
   company passes a check (`culture rep brand esg tech morale intel relation`, or `["flag", name, m]`, `["exec", "CFO", m]`).
-- `chain: [[id, delayQuarters, probability?]]` schedules follow-ups.
+  A multiplier below 1 makes the outcome rarer (`["flag", "privacy", 0.5]`: a prepared company is sued half as often).
+- `chain: [[id, delayQuarters, probability?]]` schedules follow-ups; list the same card twice for two chances. A follow-up
+  whose `cond` names a `flag` or `notFlag` that no longer holds when it falls due is dropped (a settled bribery case,
+  marked by `["unflag", "bribed"]`, is not reopened). The rest of its `cond` is not checked.
+- `soften: [flag, ...]`: a company holding any of these flags takes half of the card's shocks (dearer `inputs`, and
+  lost `capacity`, `prod`, `demand`, `market` and `share`) and is told who absorbed them (the flag's `absorbs` in
+  `engine/src/flagData.ts`). Use it for preparation that pays off when the card comes: second sources, local supply.
 - `once`, `cool` (cooldown in quarters, default 12).
 
 ### Effects
@@ -57,15 +63,26 @@ so events scale with the company.
 | `["market", pct, quarters, scope?]` | The whole market, rivals included |
 | `["wages" \| "inputs" \| "attrition", pct, quarters]` `["capacity" \| "prod", pct, quarters, scope?]` | Temporary cost and output modifiers |
 | `["share", pct, scope?]` | Immediate relative change in market share |
+| `["hold", pct, quarters, scope?]` | Customers under contract: share losses in scope that much faster (−50: half as fast), whatever the cause |
 | `["valuation", pct, quarters]` | Temporary valuation modifier |
 | `["gap", n]` `["rate", n]` `["infl", n]` `["commodity", pct]` `["energyIdx", pct]` `["sentiment", pct]` `["spread", n]` `["fx", pct]` `["regionGap", n]` | Macro shocks |
 | `["equity", dilutionPct, valuationMultiple]` `["loan", x, ratePct, quarters]` `["dilute", pct]` | Forced financing |
 | `["debtCall", frac]` `["rateUp", pts]` `["waive"]` | Act on the bound loan |
 | `["writeoff", frac]` `["invLoss", frac]` `["ppeLoss", frac]` | Balance-sheet losses |
 | `["hostility", n]` `["relation", n]` `["rivalTech", n]` `["rivalBrand", n]` `["rivalShare", pct]` `["rivalCash", x]` | Act on the bound rival |
-| `["flag", name, quarters?]` `["unflag", name]` | Set a flag other content can test |
+| `["flag", name, quarters?]` `["unflag", name]` | Set a flag other content can test (no `quarters`: for good) |
 | `["personLeave"]` `["mnaTarget"]` `["discover"]` | The bound person leaves / a deal appears / a city is revealed |
 | `["special", name, arg?]` | Engine routines; the list is `SPECIALS` in `engine/src/events.ts` |
+
+### Flags
+
+An option that sets a flag must buy something with it, or the option carries only its cost. A flag pays off by being
+read: a later card's `cond`/`req` (`flag`, `notFlag`), an outcome's `boost`, a card's `soften`, or a standing effect
+in `FLAGS` (`engine/src/flagData.ts`). A flag listed there with `fx` works like an investment while it holds (any key
+of an investment's `fx`, e.g. `{ "overhead": -15 }` for a leaner head office); `text` says what a flag without `fx`
+means; `worth` (a fraction of S per quarter held) lets the bots and the COO value it. Setting a flag in `FLAGS` adds
+its line to the outcome's effects ("−15% head-office costs for 8 quarters"). `tests/fix-flags.test.ts` fails if a flag
+is set and never read, or read and never set.
 
 ## Investments
 
@@ -81,7 +98,8 @@ so events scale with the company.
 - `stages` makes it a gated project: each stage has a cost multiple, a duration and a pass probability.
 - `risk` is a per-quarter failure chance. For a **trap**, set `trap: true`, a rosy `pitch`, the real story in `truth`,
   and `risk.shownP` lower than `risk.p`; due diligence reveals the difference.
-- `flag` is set while the investment is active, so events can reward preparation (`"boost": ["flag", "cyber", 2.5]`).
+- `flag` is set while the investment is active, so events can reward preparation (`"boost": ["flag", "cyber", 2.5]`,
+  or `"soften": ["resilient"]`). Its `FLAGS` text, if any, is added to the investment's effects list.
 
 ## Industries
 
