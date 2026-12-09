@@ -121,6 +121,11 @@ export function fillDefaults(g: GameState): GameState {
   g.company.techInfo ??= {};
   g.company.open ??= { ...g.company.books };
   g.company.diligence ??= {};
+  // a dividend running in a save from before payments were recorded: count it as paid last quarter if the cash flow
+  // shows it was, so the first quarter after loading judges a cut as before
+  const cap = g.company.cap;
+  const lastQ = g.company.quarters[g.company.quarters.length - 1];
+  if (cap.divPaid === undefined && cap.dividend > 0) cap.divPaid = -(lastQ?.cf.dividends ?? 0) >= cap.dividend ? cap.dividend : 0;
   g.macro.prodIdx ??= 1;
   // starting values for the end-of-game grade (older saves: the earliest record there is)
   g.counters.startRevenue ??= g.history[0]?.revenue ? g.history[0].revenue * 4 : 0;

@@ -607,7 +607,10 @@ export interface CapTable {
   lastPost: number; // last post-money valuation
   rounds: number;
   expectedEps: number;
-  dividend: number; // $ per quarter
+  dividend: number; // $ per quarter the board has set (paid at the end of the quarter if the rules allow: dividends.ts)
+  divPaid?: number; // $ actually paid last quarter: a cut is judged against this, never against the slider
+  divStreak?: number; // quarters in a row a dividend was paid without a cut
+  divRecent?: number[]; // the founder's share of the last four quarters' dividends, in opening money (reclaimed on insolvency)
   boardPressure: number; // 0..10
 }
 
@@ -917,7 +920,7 @@ export interface Outcome2 {
 }
 
 /** How a finished game is judged (victory.ts finalGrade). */
-export interface FinalGrade { grade: string; label: string; score: number; won: boolean; rank: number; companies: number; multiple: number; market: number; goal: number; rows: [string, string, number][]; founderValue: number }
+export interface FinalGrade { grade: string; label: string; score: number; won: boolean; rank: number; companies: number; multiple: number; market: number; goal: number; rows: [string, string, number][]; founderValue: number; received?: number }
 
 export interface Settings {
   victories: Record<VictoryId, boolean>;

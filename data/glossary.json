@@ -152,8 +152,8 @@
   {
     "id": "dividend",
     "term": "Dividend",
-    "def": "Cash paid to shareholders out of profits.",
-    "why": "Markets treat a dividend as a promise: cutting one usually hurts the share price far more than starting one helped."
+    "def": "Cash paid to every shareholder, in proportion to their shares, out of profits the company has kept. It does not create value: the company is worth what it pays out less, and its owners have that cash instead.",
+    "why": "The end-of-game grade counts your stake and the dividends you received, so paying out does not lower it by itself; cash the business could use well is better kept. The board pays only out of kept profits, never while a loan covenant is breached, and keeps a quarter of running costs in the bank. Once listed, a steady dividend that profits cover, from a mature company, lifts the share price a little (up to 5% on the business after a year). Markets treat it as a promise: paying less than last quarter cuts the price by up to a tenth, far more than starting one helped."
   },
   {
     "id": "buyback",

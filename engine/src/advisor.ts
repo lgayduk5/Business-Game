@@ -3,10 +3,11 @@
 import * as B from './books';
 import { CITY, INDUSTRIES, INV, PERSONALITY } from './content';
 import { covenantStatus, founderStake, revenueGrowth } from './finance';
+import { DIV_CUT_AT, dividendRoom, dividendShortfall, founderReceived } from './dividends';
 import { attritionRate, companyHeadcount, headcount } from './people';
 import type { AdvisorNote, GameState } from './types';
 import { money, pct, turnLabel } from './util';
-import { victoryStatus } from './victory';
+import { founderWealth, victoryStatus } from './victory';
 
 const lastQ = (g: GameState, back = 0) => g.company.quarters[g.company.quarters.length - 1 - back];
 const sgn = (x: number) => (x >= 0 ? '+' : '−');
@@ -119,6 +120,19 @@ export function advise(g: GameState): AdvisorNote[] {
   const floating = c.loans.filter((l) => l.floating).reduce((s, l) => s + l.principal, 0);
   if (m.phase === 'recession' && (m.hist[m.hist.length - 2]?.gap ?? 0) > -2) add(6, { who: 'Chair', tone: 'warn', title: 'Recession', text: 'Demand is falling, customers will pay later and lenders will tighten. Protect cash; this is also when competitors weaken.', terms: ['businessCycle'] });
   if (floating > rev && (m.hist[m.hist.length - 2]?.rate ?? m.rate) < m.rate - 0.4) add(5, { who: 'CFO', tone: 'warn', title: 'Rates are rising on your floating debt', text: `${money(floating)} of your debt is floating. Each point on the policy rate costs ${money(floating / 100 / 4)} a quarter.`, terms: ['interestRate'] });
+  // ── dividends: say before the quarter ends if the board cannot pay what is set (listed, paying less is a cut)
+  const cap = c.cap;
+  const room = cap.dividend > 0 ? dividendRoom(g) : undefined;
+  if (room && room.room < cap.dividend) {
+    const paid = cap.divPaid ?? 0;
+    const cut = cap.isPublic && paid > 0 && room.room < paid * DIV_CUT_AT;
+    add(cut ? 7 : 3, { who: 'CFO', tone: cut ? 'warn' : 'info', title: 'The board cannot pay the full dividend', text: `You have set ${money(cap.dividend)} a quarter. At today’s figures the board could pay ${money(room.room)}: ${dividendShortfall(room, c.books.cash)}.${cut ? ` Paying less than last quarter’s ${money(paid)} is a cut, and the share price would fall.` : ''}`, terms: ['dividend'] });
+  }
+  // ── idle cash: a mature, profitable company with no debt and years of costs in the bank
+  const costs = Math.max(1, rev - q.ebitda);
+  if (cap.dividend <= 0 && c.quarters.length >= 8 && c.books.debt <= 0 && c.books.cash > 8 * costs && B.ttm(c, (x) => x.ni) > 0 && revenueGrowth(c) < 0.1 && c.books.retained > 0) {
+    add(2, { who: 'CFO', tone: 'info', title: 'Cash is piling up', text: `${money(c.books.cash)} in the bank is ${(c.books.cash / costs).toFixed(0)} quarters of running costs, earning a little interest that is taxed. Put it to work, or pay some of it to the shareholders as a dividend: the company’s value falls by what it pays out, and your share counts in your result.`, terms: ['dividend'] });
+  }
   // ── control
   if (founderStake(c) < 0.5 && c.cap.holders.length && q.ni < 0 && !c.cap.isPublic) add(6, { who: 'Chair', tone: 'warn', title: 'You no longer control the board', text: `You own ${pct(founderStake(c), 0)}. Investors are patient while losses shrink; after enough losing quarters they may replace you.`, terms: ['dilution'] });
   // ── goals
@@ -212,6 +226,8 @@ export function postMortem(g: GameState): PostMortem {
   const peakVal = Math.max(0, ...g.history.map((h) => h.valuation));
   const raised = g.counters.equityRaised ?? 0;
   const stake = founderStake(c);
+  const paidOut = (g.counters.founderDividends ?? 0) * g.macro.cpi; // the founder's share of every dividend, in today's money
+  const kept = founderReceived(g) * g.macro.cpi; // less what administrators reclaimed after an insolvency
   const tot = Math.abs(a.market) + Math.abs(a.strategy) + Math.abs(a.luck) + Math.abs(a.execution) || 1;
   const shares = { market: a.market / tot, strategy: a.strategy / tot, luck: a.luck / tot, execution: a.execution / tot };
   const biggest = (Object.entries(shares) as [keyof typeof shares, number][]).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]))[0];
@@ -225,6 +241,7 @@ export function postMortem(g: GameState): PostMortem {
   const qs = c.quarters;
   if (o?.how === 'bankrupt' && B.ttm(c, (q) => q.ni) > 0) lessons.push({ title: 'Profitable and insolvent', text: 'You were making money on paper when the cash ran out. Growth ties cash up in receivables, inventory and plant before it pays back. Watch the cash-flow statement, not just the income statement.', terms: ['workingCapital', 'cashFlow'] });
   else if (o?.how === 'bankrupt') lessons.push({ title: 'Running out of runway', text: 'The money ran out before the business could pay its own way. Cut burn or raise capital while you still have quarters to spare; desperate fundraising is the most expensive kind.', terms: ['runway', 'burnRate'] });
+  if (paidOut > kept + 1) lessons.push({ title: 'Dividends on the way down', text: `${money(paidOut - kept)} of dividends paid in the year before the cash ran out was reclaimed by the administrators. A dividend comes out of profits and spare cash, never out of the money the business needs to pay its bills.`, terms: ['dividend', 'runway'] });
   if (stake < 0.2 && raised > 0) lessons.push({ title: 'Diluted away', text: `You raised ${money(raised)} and own ${pct(stake, 0)} of what you built. Each round looked reasonable; together they sold the company. Raise when valuations are high and only what you need.`, terms: ['dilution'] });
   if (o?.how === 'ousted') lessons.push({ title: 'Losing the board', text: 'Below half the votes, a founder serves at the investors’ pleasure. Persistent losses spend that patience.', terms: ['dilution'] });
   const traps = c.investments.filter((i) => INV[i.def]?.trap && i.state === 'failed');
@@ -247,6 +264,7 @@ export function postMortem(g: GameState): PostMortem {
       ['Peak valuation', money(peakVal)],
       ['Final valuation', money(c.valuation)],
       ['Your stake at the end', `${pct(stake, 1)}, worth ${money(stake * c.valuation)}`],
+      ...(paidOut > 0 ? [['Dividends you received', `${money(kept)} in today’s money${paidOut > kept + 1 ? `, after ${money(paidOut - kept)} reclaimed by the administrators` : ''}`], ['Stake and dividends', money(founderWealth(g))]] as [string, string][] : []),
       ['Money raised from investors', money(raised)],
       ['Offices at the end', String(c.offices.length)],
       ['People at the end', String(companyHeadcount(c))],

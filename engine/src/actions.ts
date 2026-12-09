@@ -1,6 +1,7 @@
 // Player actions. Each validates, mutates the state and returns {ok, msg}.
 import * as B from './books';
 import { CITY, INDUSTRIES, isCapital } from './content';
+import { DIV_CUT_AT, dividendRoom } from './dividends';
 import { newPlant, plantEquity, plantValue } from './finance';
 import { market, marketUnits } from './market';
 import { invSum, news } from './mods';
@@ -296,17 +297,20 @@ export function setRdBudget(g: GameState, ind: IndustryId, amount: number): Acti
   g.company.rdBudget[ind] = Math.max(0, Math.round(amount));
   return ok(`R&D program budget: ${money(g.company.rdBudget[ind]!)} a quarter.`);
 }
+/**
+ * Set the dividend the board will pay at the end of each quarter. Setting it pays nothing and costs nothing: the market
+ * judges what is actually paid, against last quarter's payment (dividends.ts payDividend).
+ */
 export function setDividend(g: GameState, amount: number): ActionResult {
   const why = over(g) ?? badAmount(amount);
   if (why) return why;
   const cap = g.company.cap;
-  const before = cap.dividend;
   cap.dividend = Math.max(0, Math.round(amount));
-  if (cap.isPublic && cap.dividend < before * 0.95) {
-    cap.premium = clamp(cap.premium * 0.9, 0.5, 1.8);
-    return ok('Dividend cut. Income investors are selling — the share price will feel it.');
-  }
-  return ok(cap.dividend ? `Dividend set to ${money(cap.dividend)} a quarter.` : 'No dividend.');
+  const paid = cap.divPaid ?? 0;
+  const room = dividendRoom(g).room;
+  const below = cap.isPublic && paid > 0 && cap.dividend < paid * DIV_CUT_AT ? ` That is less than the ${money(paid)} paid last quarter: the market will read it as a cut.` : '';
+  const short = cap.dividend > room ? ` At today’s figures the board could pay only ${money(room)}.` : '';
+  return ok((cap.dividend ? `Dividend set to ${money(cap.dividend)} a quarter, paid when the quarter ends.` : paid > 0 ? 'No dividend from this quarter.' : 'No dividend.') + below + short);
 }
 export function setAutoRevolver(g: GameState, on: boolean): ActionResult {
   const why = over(g);

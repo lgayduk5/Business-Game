@@ -18,6 +18,7 @@ import type { ExpCat, GameState, IndustryId, Office, Quarter, Role } from './typ
 import { ROLES } from './types';
 import { clamp, money, turnLabel } from './util';
 import { checkEnd } from './victory';
+import { payDividend } from './dividends';
 
 const ROLE_CAT: Record<Role, ExpCat> = { ops: 'cogs', sales: 'sm', rnd: 'rd', admin: 'ga' };
 
@@ -293,7 +294,7 @@ export function companyClose(g: GameState, open: QuarterOpen): QuarterClose {
   const p = c.pnl;
   const pretax = p.revenue - p.cogs - p.sm - p.rd - p.ga - p.other - p.da - p.interest + p.gains;
   payTaxes(g, pretax, local);
-  if (c.cap.dividend > 0 && c.books.cash > c.cap.dividend) B.dividend(c, c.cap.dividend);
+  payDividend(g);
 
   // ── liquidity
   if (c.books.cash < 0 && c.autoRevolver) {

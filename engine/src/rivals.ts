@@ -9,6 +9,7 @@ import { localPrice, market, marketUnits } from './market';
 import { addMod, hasFlag, news } from './mods';
 import { feud } from './feud';
 import { DIFF } from './difficulty';
+import { noteRivalPayout } from './dividends';
 import { makeOffice } from './newgame';
 import { companyHeadcount, cutPlan } from './people';
 import type { ActionResult, EventCtx, GameState, IndustryId, NewPlant, Office, Rival, RivalOffice } from './types';
@@ -360,8 +361,11 @@ export function rivalsDecide(g: GameState) {
       r.debt -= pay;
       r.cash -= pay;
     } else if (r.debt <= 0 && r.cash > costs * (r.personality === 'conservative' ? 8 : 5)) {
-      // surplus cash goes back to the owners (dividends or buybacks), as boards make companies do
-      r.cash -= 0.25 * (r.cash - costs * (r.personality === 'conservative' ? 8 : 5));
+      // surplus cash goes back to the owners (dividends or buybacks), as boards make companies do; what the owners
+      // receive counts in their growth at the end (victory.ts), as the founder's dividends do
+      const paid = 0.25 * (r.cash - costs * (r.personality === 'conservative' ? 8 : 5));
+      r.cash -= paid;
+      noteRivalPayout(g, r, paid);
     }
   }
 }

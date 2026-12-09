@@ -429,23 +429,54 @@ export function valuation(g: GameState): { equity: number; parts: Record<string,
 
 export const founderStake = (c: Company) => c.cap.founder / c.cap.shares;
 
-/** Update valuation and (if listed) the share price. Called once per quarter after the books close. */
+/** The most a steady, covered dividend adds to the premium the market pays for a listed company's business. */
+export const DIV_SUPPORT = 0.05;
+/** A dividend of at least this share of the year's profit counts in full; a token one counts in proportion. */
+export const DIV_FULL_PAYOUT = 0.3;
+/**
+ * Income investors pay a little more for a listed company that pays a steady dividend its profits cover: the support
+ * builds over a year of payments without a cut, counts in full from a payout of 30% of the year's profit (a token
+ * dividend counts in proportion; one bigger than the profit, not at all), and only in a mature company, in the same
+ * proportion as investors price its profits rather than its revenue (none while it grows more than 25% a year).
+ * It is the premium's resting point: the premium moves towards 1 + support, so a cut that ends the record loses it.
+ */
+export function dividendSupport(g: GameState): { support: number; steady: number; payout: number; size: number; mature: number } {
+  const c = g.company;
+  const cap = c.cap;
+  const paid = cap.divPaid ?? 0;
+  if (!cap.isPublic || paid <= 0) return { support: 0, steady: 0, payout: 0, size: 0, mature: 0 };
+  const ni = B.ttm(c, (q) => q.ni);
+  const payout = ni > 0 ? (4 * paid) / ni : Infinity;
+  const steady = clamp((cap.divStreak ?? 0) / 4, 0, 1);
+  const size = payout <= 1 ? Math.min(1, payout / DIV_FULL_PAYOUT) : 0;
+  const mature = clamp((c.valParts?.ebitdaW ?? 0) / 0.8, 0, 1);
+  return { support: DIV_SUPPORT * steady * size * mature, steady, payout, size, mature };
+}
+
+/**
+ * Update valuation and (if listed) the share price. Called once per quarter after the books close. The market's
+ * premium or discount applies to the business, as the private-company discount does: cash in the bank is worth what
+ * it is and debt is owed in full, so paying a dividend lowers the market value by exactly what is paid out.
+ */
 export function revalue(g: GameState) {
   const c = g.company;
   const v = valuation(g);
   c.valParts = v.parts;
   const cap = c.cap;
   if (cap.isPublic) {
-    const intrinsic = v.equity / cap.shares;
     const last = c.quarters[c.quarters.length - 1];
     const eps = last ? last.ni / cap.shares : 0;
-    const surprise = clamp((eps - cap.expectedEps) / Math.max(Math.abs(cap.expectedEps), intrinsic * 0.01, 1e-9), -0.3, 0.3);
-    cap.premium = clamp(cap.premium + 0.3 * (1 - cap.premium) + 0.6 * surprise + normal(g, 0, 0.04), 0.5, 1.8);
-    cap.price = intrinsic * cap.premium;
+    // the business, without its cash and debt: what the premium applies to, and the scale a surprise is judged on
+    const business = Math.max(0, v.parts.ev - v.parts.minority);
+    const surprise = clamp((eps - cap.expectedEps) / Math.max(Math.abs(cap.expectedEps), (business / cap.shares) * 0.01, 1e-9), -0.3, 0.3);
+    const support = dividendSupport(g).support;
+    cap.premium = clamp(cap.premium + 0.3 * (1 + support - cap.premium) + 0.6 * surprise + normal(g, 0, 0.04), 0.5, 1.8);
+    c.valuation = v.equity > 0 ? Math.max(0, cap.premium * business + v.parts.cash - v.parts.debt) : 0;
+    cap.price = c.valuation / cap.shares;
     cap.expectedEps = 0.6 * cap.expectedEps + 0.4 * eps * 1.03;
     c.valParts.premium = cap.premium;
     c.valParts.surprise = surprise;
-    c.valuation = cap.price * cap.shares;
+    c.valParts.divSupport = support;
   } else {
     c.valParts.discount = PRIVATE_DISCOUNT;
     c.valuation = privateValue(v.equity, v.parts.cash, v.parts.debt);

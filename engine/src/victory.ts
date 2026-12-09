@@ -3,6 +3,7 @@ import * as B from './books';
 import { INDUSTRIES } from './content';
 import { enterpriseValue, founderStake, rivalEV } from './finance';
 import { DIFF, SPRINT_BARS, SPRINT_OFF } from './difficulty';
+import { companyPaid, founderReceived, rivalPaid } from './dividends';
 import { namedShares } from './market';
 import { news } from './mods';
 import { checkScenario } from './scenarios';
@@ -148,6 +149,12 @@ const stakeGrew = (sprint: boolean, multiple: number, vsMarket: number) =>
   sprint ? multiple >= SPRINT_MIN_GROWTH || (multiple >= 0.5 && vsMarket >= 2) : multiple >= GRADE_MIN_GROWTH;
 /** Founder wealth at the start, in the game's opening money (newgame.ts startStakeValue; for older saves, estimated from the opening valuation). */
 const startWealth = (g: GameState) => g.counters.startFounderValue ?? (g.counters.startValuation ?? 1) * 0.8;
+/**
+ * What the founder has to show, in today's money: the stake at today's value plus the dividends received (each in
+ * real terms when it was paid). Paying a dividend moves value from the company to its owners, so it neither raises
+ * nor lowers this; the grade, the end screen, the review and the Daily score all measure it.
+ */
+export const founderWealth = (g: GameState) => g.company.valuation * founderStake(g.company) + founderReceived(g) * g.macro.cpi;
 
 /**
  * Whether the end-of-game rank is by growth rather than by size. Ten years is too short to outgrow companies that
@@ -188,14 +195,16 @@ export function finalGrade(g: GameState): FinalGrade {
   const c = g.company;
   const sprint = !!g.rules?.sprint;
   const alive = g.rivals.filter((r) => r.alive);
-  const multiple = (c.valuation * founderStake(c)) / g.macro.cpi / Math.max(1, startWealth(g));
-  // judged against the industry: how the rivals' companies grew over the same years. A rival that went bankrupt counts
-  // as wiped out; one that was bought out counts at the price its owners got (buying rivals does not make the
-  // industry look worse than it was).
+  const received = founderReceived(g);
+  const multiple = founderWealth(g) / g.macro.cpi / Math.max(1, startWealth(g));
+  // judged against the industry: how the rivals' owners did over the same years, counting the surplus cash their
+  // boards paid out as the founder's dividends are counted. A rival that went bankrupt counts as wiped out; one that
+  // was bought out counts at the price its owners got (buying rivals does not make the industry look worse than it was).
   const growthOf = (r: GameState['rivals'][number]) => {
     const start = g.counters[`rivalStart${r.id}`] ?? 0;
     const exit = g.counters[`rivalExit${r.id}`];
-    return start > 0 ? (r.alive ? r.valuation / g.macro.cpi / start : exit !== undefined ? exit / start : 0.05) : NaN;
+    const left = r.alive ? r.valuation / g.macro.cpi : exit !== undefined ? exit : 0.05 * start;
+    return start > 0 ? (left + rivalPaid(g, r)) / start : NaN;
   };
   const rivalMults = g.rivals.map(growthOf).filter(Number.isFinite).sort((a, b) => a - b);
   const market = rivalMults.length ? rivalMults[Math.floor(rivalMults.length / 2)] : 1;
@@ -205,8 +214,11 @@ export function finalGrade(g: GameState): FinalGrade {
   const myGrowth = companyGrowth(g);
   // by growth, you are measured against the companies you started with; a newcomer judged on growth from its first
   // funding round would outgrow anyone, so it counts only once it is worth more than you
-  const ahead = (r: GameState['rivals'][number]) => (r.since === undefined ? rivalValueGrowth(g, r) > myGrowth : r.valuation > c.valuation);
-  const rank = byGrowth ? 1 + alive.filter(ahead).length : 1 + alive.filter((r) => r.valuation > c.valuation).length;
+  // by value, each company counts with what it has paid its owners (in today's money), so a dividend does not cost places
+  const mine = c.valuation + companyPaid(g) * g.macro.cpi;
+  const worth = (r: GameState['rivals'][number]) => r.valuation + rivalPaid(g, r) * g.macro.cpi;
+  const ahead = (r: GameState['rivals'][number]) => (r.since === undefined ? rivalValueGrowth(g, r) > myGrowth : worth(r) > mine);
+  const rank = byGrowth ? 1 + alive.filter(ahead).length : 1 + alive.filter((r) => worth(r) > mine).length;
   const pts = sprint ? SPRINT_RANK_PTS : RANK_PTS;
   const rankPts = pts[rank - 1] ?? pts[pts.length - 1];
   // half absolute (100× in real terms is full marks; 3× in a Sprint) and half relative to the industry (four times the typical rival is full marks)
@@ -223,8 +235,9 @@ export function finalGrade(g: GameState): FinalGrade {
   if (capped) [, grade, label] = bands.find(([, k]) => k === 'C')!;
   const x = (n: number) => (n >= 10 ? n.toFixed(0) : n.toFixed(1)) + '×';
   return {
-    grade, label, score, won: (grade === 'A' || grade === 'B'), rank, companies: alive.length + 1, multiple, goal, market, founderValue: c.valuation * founderStake(c),
-    rows: [[`${byGrowth ? `Rank by growth (your business ${x(myGrowth)} in real terms)` : 'Rank by value'}: ${rank} of ${alive.length + 1}`, `${rankPts} of 40`, rankPts], [`Your stake grew ${x(multiple)} in real terms; the typical rival ${x(market)}`, `${wealthPts.toFixed(0)} of 35`, wealthPts],
+    grade, label, score, won: (grade === 'A' || grade === 'B'), rank, companies: alive.length + 1, multiple, goal, market, founderValue: founderWealth(g), received: received * g.macro.cpi,
+    rows: [[`${byGrowth ? `Rank by growth (your business ${x(myGrowth)} in real terms)` : `Rank by value${companyPaid(g) > 0 ? ', counting dividends paid' : ''}`}: ${rank} of ${alive.length + 1}`, `${rankPts} of 40`, rankPts],
+      [`Your stake${received > 0 ? ' and dividends' : ''} grew ${x(multiple)} in real terms; the typical rival's owners ${x(market)}`, `${wealthPts.toFixed(0)} of 35`, wealthPts],
       [`Closest goal reached ${pct(goal)}`, `${goalPts.toFixed(0)} of 25`, goalPts],
       ...(capped ? [[`Not enough growth for an A or B (${sprint ? 'stake 1.25× and revenue 1.5×' : 'stake 3× and revenue 2×'} in real terms)`, 'grade stops at C', 0] as [string, string, number]] : [])],
   };
@@ -287,7 +300,7 @@ function judge(g: GameState) {
     g.status = fg.won ? 'won' : 'lost';
     g.outcome = {
       kind: fg.won ? 'won' : 'lost', how: fg.won ? 'time' : 'outlasted', title: `Grade ${fg.grade}: ${fg.label}`, turn: g.turn, grade: fg.grade, final: fg,
-      text: `After ${years} year${years === 1 ? '' : 's'}, ${c.name} is ${where}. Your stake grew ${fg.multiple >= 10 ? fg.multiple.toFixed(0) : fg.multiple.toFixed(1)}× in real terms, and you own ${pct(founderStake(c), 0)} of the company.`,
+      text: `After ${years} year${years === 1 ? '' : 's'}, ${c.name} is ${where}. Your stake${fg.received ? ' and the dividends you received' : ''} grew ${fg.multiple >= 10 ? fg.multiple.toFixed(0) : fg.multiple.toFixed(1)}× in real terms, and you own ${pct(founderStake(c), 0)} of the company.`,
     };
     news(g, `${years} years on: grade ${fg.grade}.`, fg.won ? 'good' : 'info');
   }
