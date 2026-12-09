@@ -1,12 +1,12 @@
 // Capital: debt, covenants, equity rounds, IPO, dividends and buybacks.
 import {
-  FACTOR_FEE, FACTOR_SHARE, buyBack, covenantStatus, drawRevolver, followOn, founderStake, ipoChecklist, loanRate, money, pct, raiseEquity, repayLoan, setAutoRevolver, setDividend, setFactoring,
-  startIPO, takeLoan, ttm, turnLabel, type GameState,
+  DIV_CUT_AT, FACTOR_FEE, FACTOR_SHARE, buyBack, covenantStatus, dividendRoom, drawRevolver, followOn, founderReceived, founderStake, ipoChecklist, loanRate, money, pct, raiseEquity, repayLoan,
+  setAutoRevolver, setDividend, setFactoring, startIPO, takeLoan, ttm, turnLabel, type GameState,
 } from '@engine';
 import { $, N, esc, explain, seg, slider, tip, x2, type Row } from '../kit';
 import { act, on, render, ui } from '../store';
 import { corpTabs, corpViews } from './corp';
-import { ratingTip, stakeTip, valuationTip } from '../tips';
+import { dividendBody, ratingTip, receivedTip, stakeTip, valuationTip } from '../tips';
 import { sfx } from '../../audio';
 
 const COUNTRY: Record<string, string> = { US: 'United States', CA: 'Canada', MX: 'Mexico', BR: 'Brazil', GB: 'United Kingdom', NL: 'Netherlands', DE: 'Germany', NG: 'Nigeria', AE: 'UAE', IN: 'India', SG: 'Singapore', CN: 'China', JP: 'Japan', AU: 'Australia' };
@@ -19,6 +19,28 @@ function taxRows(g: GameState): Row[] {
     const t = c.taxBy?.[k];
     return [COUNTRY[k] ?? k, `${money(c.nolBy?.[k] ?? 0)} carried${t ? ` · last quarter ${money(t.pre)} taxable, ${money(t.tax)} tax` : ''}`];
   });
+}
+
+/**
+ * The dividend slider. Shown once listed, once a dividend has been set or paid, or while there are kept profits a
+ * private company could pay its owners. Its range always reaches the dividend already set, so touching it is never a
+ * cut by itself (and a cut is judged on what is paid, not on the slider: dividends.ts payDividend).
+ */
+function dividendField(g: GameState, ebitda: number): string {
+  const c = g.company;
+  const cap = c.cap;
+  const paid = cap.divPaid ?? 0;
+  if (!cap.isPublic && cap.dividend <= 0 && paid <= 0 && c.books.retained <= 0) return '';
+  const r = dividendRoom(g);
+  const max = Math.max(100_000, Math.round(Math.max(0, ebitda) / 4 / 10_000) * 10_000, cap.dividend, paid);
+  const help = [
+    cap.dividend > 0 ? `Your ${pct(founderStake(c), 0)} share of it: ${money(founderStake(c) * cap.dividend)} a quarter.` : `Paid to every shareholder; ${pct(founderStake(c), 0)} of it would be yours.`,
+    'The company’s value falls by what it pays; what you receive counts in your result.',
+    cap.isPublic && paid > 0 ? `Paid last quarter: ${money(paid)}. Paying less is a cut, and the share price falls.` : '',
+    cap.dividend > r.room ? `At today’s figures the board could pay only ${money(r.room)}${r.breached ? ' (a loan covenant is breached)' : ''}.` : '',
+  ].filter(Boolean).join(' ');
+  return slider({ label: 'Dividend per quarter', act: 'dividend', min: 0, max, step: 10_000, value: cap.dividend, fmt: 'money', help: esc(help), tipBody: dividendBody(g) })
+    + (cap.isPublic && paid > 0 && cap.dividend < paid * DIV_CUT_AT ? '<div class="note warn"><p>Below last quarter’s dividend: if it is paid like this, the market will read it as a cut.</p></div>' : '');
 }
 
 function capital(g: GameState): string {
@@ -50,7 +72,7 @@ function capital(g: GameState): string {
   const eo = g.equityOffer;
   const epct = Number(ui.sub.eqPct ?? 0.15);
   const equity = c.cap.isPublic
-    ? `<p>Listed since ${turnLabel(c.cap.ipoTurn)}. Share price ${N('$' + c.cap.price.toFixed(2), 'Share price', 'Fair value per share times the market’s premium or discount. Beat expectations and the premium grows; miss and it shrinks.', [['Premium to fair value', x2(c.cap.premium)], ['Expected earnings per share', '$' + c.cap.expectedEps.toFixed(3)]], ['valuation'])}.</p>
+    ? `<p>Listed since ${turnLabel(c.cap.ipoTurn)}. Share price ${N('$' + c.cap.price.toFixed(2), 'Share price', 'The market’s value of the business (its fair value times the market’s premium or discount), plus cash, less debt, per share. Beat expectations and the premium grows; miss and it shrinks. A steady dividend that profits cover raises the level the premium settles at; a cut knocks it down.', [['Premium on the business', x2(c.cap.premium)], ...((c.valParts.divSupport ?? 0) > 0 ? [['Dividend support in it', '+' + pct(c.valParts.divSupport, 1)] as Row] : []), ['Expected earnings per share', '$' + c.cap.expectedEps.toFixed(3)]], ['valuation', 'dividend'])}.</p>
        <div class="row"><button class="btn" data-a="followOn">Sell 10% new shares</button><button class="btn" data-a="buyback">Buy back shares with 20% of cash</button></div>`
     : c.cap.ipoStage > 0 ? `<div class="note good"><b>IPO in progress.</b><p>${c.cap.ipoStage === 1 ? 'Filed. Roadshow next quarter.' : 'Roadshow under way. Shares price next quarter if the window stays open.'}</p></div>`
     : eo ? `<div class="note good"><b>${esc(eo.investor)} wants in: ${esc(eo.round)}.</b><p>${esc(eo.note)}</p></div>
@@ -74,11 +96,12 @@ function capital(g: GameState): string {
         <div>Debt</div><div>${$(c.books.debt, 'Total debt', 'Everything owed to lenders.', [['EBITDA, last 12 months', money(ebitda)], ['Debt / EBITDA', cov.lev > 50 ? 'n/a' : x2(cov.lev, 1) + '×']], ['leverage'])}</div>
         <div>Valuation</div><div>${valuationTip(g)}</div>
         <div>Your stake</div><div>${stakeTip(g)}</div>
+        ${founderReceived(g) > 0 ? `<div>Dividends you have received</div><div>${receivedTip(g)}</div>` : ''}
         <div>Tax losses carried forward</div><div>${$(c.nol, 'Tax loss carryforward', 'Past losses you can set against future profits in the same country. They shelter up to 80% of each quarter’s taxable income there until used up; a loss in one country does nothing for profits in another.', taxRows(g))}</div>
       </div>
       <div class="field" style="margin-top:12px"><div class="lab"><span>Draw on the credit line automatically when cash runs short</span></div>${seg('autoRev', [['1', 'Yes'], ['0', 'No']], c.autoRevolver ? '1' : '0')}</div>
       <div class="field" style="margin-top:12px"><div class="lab"><span>${tip('Sell invoices to a factor', explain('Invoice factoring', `A factor buys ${Math.round(FACTOR_SHARE * 100)}% of your invoices as you bill them, so most of what customers owe you arrives at once instead of when they pay. It costs ${(FACTOR_FEE * 100).toFixed(1)}% of the invoices sold, every quarter, booked as interest. Useful when slow-paying clients tie up cash; stop when you no longer need it and receivables build back up.`, [['Customers owe you now', money(c.books.ar)], ['Cost a quarter at last quarter’s sales', money(FACTOR_FEE * FACTOR_SHARE * (c.quarters[c.quarters.length - 1]?.pnl.revenue ?? 0))]], ['workingCapital']), 'plain')}</span></div>${seg('factor', [['1', 'On'], ['0', 'Off']], c.factoring ? '1' : '0')}</div>
-      ${c.cap.isPublic || c.cap.dividend > 0 ? slider({ label: 'Dividend per quarter', act: 'dividend', min: 0, max: Math.max(100_000, Math.round(Math.max(0, ebitda) / 4 / 10_000) * 10_000), step: 10_000, value: c.cap.dividend, fmt: 'money', help: 'Income investors like a steady dividend and punish a cut.' }) : ''}
+      ${dividendField(g, ebitda)}
       </div>
       <div class="sheet"><h2>Equity</h2>${equity}${ipo}</div>
       <div class="sheet wide"><h2>Debt</h2>${loans}</div>

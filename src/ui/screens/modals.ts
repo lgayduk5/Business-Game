@@ -1,6 +1,6 @@
 // Turn flow and the modals around it: quarterly report, menu, glossary term, game over.
-import { TERM, canKeepPlaying, gameGrade, gradeRule, keepPlaying, money, needsAttention, pct, turnLabel, type GameState } from '@engine';
-import { esc } from '../kit';
+import { TERM, canKeepPlaying, founderReceived, gameGrade, gradeRule, keepPlaying, money, needsAttention, pct, turnLabel, type GameState } from '@engine';
+import { $, esc, type Row } from '../kit';
 import { on, persist, render, runTurns, toast, ui } from '../store';
 import { modals } from '../shell';
 import { isMuted, sfx } from '../../audio';
@@ -94,6 +94,15 @@ modals.report = (g, m) => {
       <button class="btn go" data-a="reportDone">${g!.queue.length ? 'See what happened next' : 'Continue'}</button></div>`;
 };
 
+/** The end screen's line for dividends the founder kept (after any reclaimed in an insolvency), when there were any. */
+function receivedRow(g: GameState): string {
+  const kept = founderReceived(g) * g.macro.cpi;
+  const all = (g.counters.founderDividends ?? 0) * g.macro.cpi;
+  if (all <= 0) return '';
+  const lost = all - kept;
+  return `<div>Dividends you received</div><div><b class="serif">${$(kept, 'Dividends you received', `Your share of every dividend the company paid, each counted at what it was worth when paid, in today’s money. The grade counts it with your stake: paying out moves value from the company to you.${lost > 0 ? ' The administrators reclaimed what was paid in the last year before the insolvency.' : ''}`, [['Received', money(all)], ...(lost > 0 ? [['− reclaimed by the administrators', money(lost)] as Row] : []), ['Kept', money(kept), true]], ['dividend'])}</b></div>`;
+}
+
 modals.over = (g) => {
   const o = g!.outcome!;
   const c = g!.company;
@@ -104,7 +113,7 @@ modals.over = (g) => {
   return `<h2>${esc(o.title)}</h2><p class="serif" style="font-size:1.1rem">${esc(o.text)}</p>${grade}${overExtras.map((f) => f(g!)).join('')}
     <div class="kv" style="margin:12px 0"><div>Lasted</div><div><b class="serif">${turnLabel(o.turn)}</b></div>
     <div>Final valuation</div><div><b class="serif">${money(c.valuation)}</b></div>
-    <div>Your stake</div><div><b class="serif">${pct(c.cap.founder / c.cap.shares, 1)}</b></div></div>
+    <div>Your stake</div><div><b class="serif">${pct(c.cap.founder / c.cap.shares, 1)}</b></div>${receivedRow(g!)}</div>
     <div class="row end"><button class="btn" data-a="postmortem">Read the review</button><button class="btn" data-a="close">Look around</button>${o.kind === 'won' && canKeepPlaying(g!) ? '<button class="btn" data-a="keepPlaying">Keep playing</button>' : ''}<button class="btn go" data-a="quit">Back to title</button></div>`;
 };
 on('keepPlaying', () => {

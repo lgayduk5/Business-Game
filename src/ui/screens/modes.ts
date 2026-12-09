@@ -1,7 +1,7 @@
 // Ways to play (review wave 3): Sprint and Ironman, the daily challenge and its score code, rewinding the
 // last year from the end screen, scenario medals with Brutal versions, and the five-chapter Learner campaign.
 import {
-  CHALLENGES, CHAPTERS, CITY, FOUNDERS, INDUSTRIES, REWIND_QUARTERS, bonusText, canRewind, dailyOpts, dailySetup, founderStake, localDate, money,
+  CHALLENGES, CHAPTERS, CITY, FOUNDERS, INDUSTRIES, REWIND_QUARTERS, bonusText, canRewind, dailyOpts, dailySetup, founderWealth, localDate, money,
   newGame, readScoreCode, rewindTo, scenarioDef, scenarioStars, scoreCode, startScenario, turnLabel, type GameState, type ScenarioDef,
 } from '@engine';
 import { esc } from '../kit';
@@ -73,7 +73,7 @@ modals.daily = () => {
     <div class="row end">${!played ? `<button class="btn go" data-a="dailyStart" data-v="${esc(date)}">Start today's company</button>`
       : save ? `<button class="btn go" data-a="loadSlot" data-slot="${esc(save.slot)}">Open today's company</button>` : '<p class="small muted">You have had today\'s go on this device.</p>'}</div>
     <div class="field" style="margin-top:18px"><label for="codein">Check a friend's score code</label><input id="codein" type="text" maxlength="40" value="${esc(codeIn)}" data-c="codeIn" autocomplete="off" placeholder="GC-…">
-      <div class="help">${!codeIn ? 'Codes look like GC-261118-B72-12.4M-K3QX.' : !read ? 'That is not a score code.' : read.ok ? `${esc(read.date)}: grade <b>${read.grade}</b>, ${read.score} of 100, founder's stake worth ${esc(read.founderValue)}.` : 'The check letters do not match: the code was mistyped or changed.'}</div></div>`;
+      <div class="help">${!codeIn ? 'Codes look like GC-261118-B72-12.4M-K3QX.' : !read ? 'That is not a score code.' : read.ok ? `${esc(read.date)}: grade <b>${read.grade}</b>, ${read.score} of 100, founder's stake and dividends worth ${esc(read.founderValue)}.` : 'The check letters do not match: the code was mistyped or changed.'}</div></div>`;
 };
 on('daily', () => { codeIn = ''; ui.modal = { kind: 'daily' }; render(); });
 on('codeIn', (d) => { codeIn = d.value ?? ''; render(); });
@@ -180,11 +180,11 @@ overExtras.push((g) => {
   if (code) {
     out.push(`<div class="note"><b>Your score code</b><p class="serif" style="font-size:1.25rem;user-select:all">${esc(code)}</p>
       <div class="row"><button class="btn sm" data-a="copyCode" data-v="${esc(code)}">Copy</button></div>
-      <p class="small muted">Grade, score and what your stake is worth. A friend who played today's challenge can check it on the Daily challenge screen.</p></div>`);
+      <p class="small muted">Grade, score and what your stake and the dividends you received are worth. A friend who played today's challenge can check it on the Daily challenge screen.</p></div>`);
   }
   if (g.replay) {
-    const now = g.company.valuation * founderStake(g.company);
-    out.push(`<div class="note"><b>Before you rewound to ${turnLabel(g.replay.from)}</b><p>${esc(g.replay.title)}: your stake was worth ${money(g.replay.founderValue)}. This time it is worth ${money(now)} — ${now >= g.replay.founderValue ? 'better' : 'worse'} by ${money(Math.abs(now - g.replay.founderValue))}.</p>
+    const now = founderWealth(g);
+    out.push(`<div class="note"><b>Before you rewound to ${turnLabel(g.replay.from)}</b><p>${esc(g.replay.title)}: your stake and dividends were worth ${money(g.replay.founderValue)}. This time they are worth ${money(now)} — ${now >= g.replay.founderValue ? 'better' : 'worse'} by ${money(Math.abs(now - g.replay.founderValue))}.</p>
       <p class="small muted">Rewound ${g.counters.rewinds ?? 1} time${(g.counters.rewinds ?? 1) === 1 ? '' : 's'} in this game.</p></div>`);
   }
   const s = scenarioDef(g);

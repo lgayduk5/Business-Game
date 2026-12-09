@@ -1,7 +1,7 @@
 // Reusable explanations for the numbers that appear on several screens.
 import {
-  CITY, INDUSTRIES, attritionRate, covenantStatus, creditRating, founderStake, headcount, hirePool, marketWage, money, pct, refQuality,
-  type GameState, type Office, type Role,
+  CITY, DIV_SUPPORT, INDUSTRIES, attritionRate, companyPaid, covenantStatus, creditRating, dividendRoom, dividendSupport, founderReceived, founderStake, founderWealth, headcount,
+  hirePool, marketWage, money, pct, refQuality, type GameState, type Office, type Role,
 } from '@engine';
 import { $, N, P, explain, tip, x2, type Row, esc } from './kit';
 
@@ -53,21 +53,59 @@ export function valuationTip(g: GameState): string {
   if ((v.cip ?? 0) > 0) rows.push(['+ New plant not yet in a year of sales, at cost', money(v.cip)]);
   if ((v.bought ?? 0) > 0) rows.push(['+ Businesses bought, not yet in a year of sales, at the price paid', money(v.bought)]);
   if ((v.ev ?? 0) > (v.ops ?? 0) + (v.pipeline ?? 0) + (v.cip ?? 0) + (v.bought ?? 0) + 1) rows.push(['Floor: promise or asset value', money(v.ev)]);
+  if ((v.minority ?? 0) > 0) rows.push(['− funds’ stakes in your plants', money(v.minority)]);
+  // the premium or discount applies to the business, not to the cash in the bank or the debt (finance.ts revalue)
+  if (c.cap.isPublic) rows.push([`× market premium on the business${(v.divSupport ?? 0) > 0 ? ` (dividend support +${pct(v.divSupport, 1)})` : ''}`, x2(v.premium ?? 1)]);
+  else rows.push(['× private-company discount on the business', '0.80']);
   rows.push(['+ cash', money(v.cash ?? 0)], ['− debt', money(v.debt ?? 0)]);
-  if (c.cap.isPublic) rows.push(['× market premium to fair value', x2(v.premium ?? 1)]);
-  else rows.push(['× private-company discount', '0.80']);
   rows.push([c.cap.isPublic ? 'Market capitalisation' : 'Equity value', money(c.valuation), true]);
   return $(c.valuation, c.cap.isPublic ? 'Market capitalisation' : 'Company valuation',
-    c.cap.isPublic ? 'Share price × shares outstanding. The market pays for growth and margins, and punishes missed expectations.' : 'What investors would pay for all the shares today. Fast growers are priced on revenue; as growth slows, on profits. Higher interest rates lower every multiple.',
+    c.cap.isPublic ? 'Share price × shares outstanding: the market’s value of the business, plus cash, less debt. The market pays for growth and margins, and punishes missed expectations.' : 'What investors would pay for all the shares today. Fast growers are priced on revenue; as growth slows, on profits. Higher interest rates lower every multiple.',
     rows, ['valuation', 'multiple', 'ebitda']);
 }
 
 export function stakeTip(g: GameState): string {
   const c = g.company;
   const s = founderStake(c);
+  const got = founderReceived(g) * g.macro.cpi;
   const rows: Row[] = [['Your shares', Math.round(c.cap.founder).toLocaleString()], ['All shares', Math.round(c.cap.shares).toLocaleString()],
     ...c.cap.holders.filter((h) => h.shares > 1).slice(-5).map((h): Row => [h.name, pct(h.shares / c.cap.shares, 1)]), ['Your stake is worth', money(s * c.valuation), true]];
-  return P(s, 'Your ownership', 'The share of the company you still own. Every equity raise sells part of it; below 50% the board can overrule you.', rows, 1, ['dilution']);
+  if (got > 0) rows.push(['+ dividends you have received (today’s money)', money(got)], ['What you have to show', money(founderWealth(g)), true]);
+  return P(s, 'Your ownership', 'The share of the company you still own. Every equity raise sells part of it; below 50% the board can overrule you. Your result counts the stake and the dividends you have received.', rows, 1, ['dilution', 'dividend']);
+}
+
+/** What the founder has received in dividends, in today's money. */
+export function receivedTip(g: GameState): string {
+  const got = founderReceived(g) * g.macro.cpi;
+  return $(got, 'Dividends you have received', 'Your share of every dividend the company has paid, each counted at what it was worth when it was paid, in today’s money. Paying out does not make you richer by itself: the company’s value falls by what it pays, and your share comes to you. Your result counts the stake and these dividends together.',
+    [['Paid to all shareholders (today’s money)', money(companyPaid(g) * g.macro.cpi)], ['Your share of it', money(got)], ['Your stake is worth', money(founderStake(g.company) * g.company.valuation)], ['Stake and dividends', money(founderWealth(g)), true]], ['dividend']);
+}
+
+/** The dividend slider's explanation: what the board may pay, and (listed) what the market makes of it. */
+export function dividendBody(g: GameState): string {
+  const c = g.company;
+  const cap = c.cap;
+  const r = dividendRoom(g);
+  const rows: Row[] = [
+    ['Set for this quarter', money(cap.dividend)],
+    ['Paid last quarter', money(cap.divPaid ?? 0)],
+    ['Your share of what is set', `${pct(founderStake(c), 1)}: ${money(founderStake(c) * cap.dividend)}`],
+    ['Profits kept in the business', money(r.retained)],
+    ['Cash now', money(c.books.cash)],
+    ['Must stay in the bank', money(r.keep)],
+    ['Loan covenants', r.breached ? 'breached: no payouts' : 'met'],
+    ['The board could pay now', money(r.room), true],
+  ];
+  if (cap.isPublic) {
+    const s = dividendSupport(g);
+    rows.push(['Quarters paid without a cut', `${cap.divStreak ?? 0} (full credit from 4)`],
+      ['A year of it ÷ the year’s profit', Number.isFinite(s.payout) ? pct(s.payout) : 'no profit to cover it'],
+      ['Mature (investors price your profits)', pct(s.mature)],
+      ['Support for the premium', `+${pct(s.support, 1)} of at most +${pct(DIV_SUPPORT)}`, true]);
+  }
+  return explain('Dividend', 'Paid when the quarter ends, to every shareholder in proportion. It does not create value: the company’s value falls by what it pays out, and your share counts in your result. The board pays only out of profits kept in the business, never while a loan covenant is breached, and keeps a quarter’s running costs (or a lender’s minimum cash) in the bank; if it cannot pay all you set, it pays what it can.'
+    + (cap.isPublic ? ` Listed: paying less than last quarter is a cut, whatever the reason, and the market’s premium falls by up to a tenth (for a cut of half or more). A steady dividend that profits cover lifts the premium’s resting point by up to ${pct(DIV_SUPPORT)} once paid for a year, in a mature company, at a payout of 30% or more of profit, for as long as you keep paying. Moving the slider costs nothing: only what is paid counts.` : ' A private company’s owners take cash out this way too; there is no share price to move.'),
+    rows, ['dividend', 'covenant']);
 }
 
 export function shareTip(o: Office): string {

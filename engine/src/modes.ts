@@ -1,10 +1,9 @@
 // Ways to play (review wave 3): the daily challenge and its shareable score code, rewinding, and scenario stars.
 import { CITIES, FOUNDERS, IND_LIST, SCENARIOS } from './content';
-import { gameGrade } from './victory';
+import { founderWealth, gameGrade } from './victory';
 import { scenarioDef } from './scenarios';
 import type { Difficulty, FounderId, GameState, IndustryId, NewGameOpts } from './types';
 import { hashSeed, turnLabel } from './util';
-import { founderStake } from './finance';
 import { endTurn } from './turn';
 import { needsAttention } from './advisor';
 
@@ -92,7 +91,7 @@ export function rewindTo(current: GameState, snapshot: GameState): GameState {
   const g: GameState = JSON.parse(JSON.stringify(snapshot));
   g.counters.rewinds = (current.counters.rewinds ?? 0) + 1;
   const c = current.company;
-  g.replay = { from: snapshot.turn, title: current.outcome?.title ?? `Where you were at ${turnLabel(current.turn)}`, valuation: c.valuation, founderValue: c.valuation * founderStake(c) };
+  g.replay = { from: snapshot.turn, title: current.outcome?.title ?? `Where you were at ${turnLabel(current.turn)}`, valuation: c.valuation, founderValue: founderWealth(current) };
   return g;
 }
 

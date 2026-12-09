@@ -9,6 +9,7 @@ export * from './macro';
 export * from './market';
 export * from './people';
 export * from './finance';
+export * from './dividends';
 export * from './actions';
 export * from './difficulty';
 export * from './newgame';
