@@ -27,6 +27,9 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      # Invariant playtest (one seed, about a minute): bots and a random player in every industry, difficulty and
+      # mode; fails if the books stop balancing, state goes out of range (e.g. more new hires than staff) or text leaks.
+      - run: npm run playtest -- --quick
       # Balance: a reduced AI-vs-AI grid that fails on red flags (probes beating honest play,
       # goal shortcuts, Easy too hard, difficulty out of order, industries too far apart)…
       - run: npm run sim:ci
