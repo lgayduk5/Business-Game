@@ -29,7 +29,7 @@
       "curve": { "enum": ["steady", "backloaded", "decaying", "risky"], "description": "Payoff curve" },
       "fx": {
         "type": "object",
-        "description": "Effects at full payoff: prod, demand, inputCost, wageCost, salesEff, capacity, attrition, hirePool, rdEff (%), and tax, rent, overhead, capexCost (% change); brand, regionBrand, culture, skill, rep, esg, loyalty (points/quarter); quality (points); morale (level); tech (one-off points); income (fraction of upfront per quarter); intel (0..1)",
+        "description": "Effects at full payoff: prod, demand, inputCost, wageCost, salesEff, capacity, attrition, hirePool, rdEff (%), and tax, rent, overhead, capexCost (% change); spread (points on new loans); brand, regionBrand, culture, skill, rep, esg, loyalty (points/quarter); quality (points); morale (level); tech (one-off points); income (fraction of upfront per quarter); intel (0..1)",
         "properties": {
           "prod": { "type": "number" },
           "demand": { "type": "number" },
@@ -55,7 +55,8 @@
           "tax": { "type": "number" },
           "rent": { "type": "number" },
           "overhead": { "type": "number" },
-          "capexCost": { "type": "number" }
+          "capexCost": { "type": "number" },
+          "spread": { "type": "number" }
         },
         "additionalProperties": false
       },

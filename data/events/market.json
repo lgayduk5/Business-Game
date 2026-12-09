@@ -15,8 +15,8 @@
       },
       {
         "label": "Offer a multi-year deal at 8% off",
-        "hint": "Trade price for commitment.",
-        "out": [{ "text": "Two years, 8% off. Both sides can live with it.", "fx": [["demand", -1, 8, "office"], ["flag", "lockin", 8]] }]
+        "hint": "Trade price for commitment: the account cannot walk for two years.",
+        "out": [{ "text": "Two years, 8% off. Both sides can live with it.", "fx": [["demand", -1, 8, "office"], ["hold", -15, 8, "office"]] }]
       },
       {
         "label": "Refuse",
@@ -124,11 +124,11 @@
     "opts": [
       {
         "label": "Lock customers in",
-        "hint": "Offer long contracts at a small discount before they can be poached.",
+        "hint": "Offer long contracts at a small discount: for two years, customers there leave half as fast.",
         "out": [
           {
             "text": "Most of your base signs for two years.",
-            "fx": [["special", "fringeUp", 12], ["demand", -3, 4, "office"], ["flag", "lockin", 8]]
+            "fx": [["special", "fringeUp", 12], ["demand", -3, 4, "office"], ["hold", -50, 8, "office"]]
           }
         ]
       },
@@ -381,7 +381,8 @@
           {
             "w": 0.65,
             "text": "They sign a two-year deal and tell their peers.",
-            "fx": [["cost", 0.06, "rd"], ["demand", 14, 8, "region"], ["brand", 2]]
+            "fx": [["cost", 0.06, "rd"], ["demand", 14, 8, "region"], ["brand", 2]],
+            "boost": ["flag", "certified", 1.5]
           },
           { "w": 0.35, "text": "Their procurement team stalls for a year, then picks a rival anyway.", "fx": [["cost", 0.06, "rd"]] }
         ]
@@ -389,7 +390,10 @@
       {
         "label": "Offer the standard product",
         "hint": "Say no to custom work; they may still buy.",
-        "out": [{ "w": 0.35, "text": "They buy it as it is.", "fx": [["demand", 8, 8, "region"]] }, { "w": 0.65, "text": "They go elsewhere.", "fx": [] }]
+        "out": [
+          { "w": 0.35, "text": "They buy it as it is.", "fx": [["demand", 8, 8, "region"]], "boost": ["flag", "certified", 2] },
+          { "w": 0.65, "text": "They go elsewhere.", "fx": [] }
+        ]
       },
       { "label": "Decline politely", "hint": "Protect the roadmap.", "out": [{ "text": "You stay focused.", "fx": [] }] }
     ],

@@ -192,6 +192,7 @@ export interface InvFx {
   rent?: number; // % change in office rent
   overhead?: number; // % change in head-office costs
   capexCost?: number; // % change in what plant costs to build
+  spread?: number; // points on the spread lenders offer on new loans
 }
 
 export interface InvStage {
@@ -285,6 +286,7 @@ export type Fx =
   | ['attrition', number, number] // %, quarters
   | ['staff', number, Role?, Scope?] // % change in headcount (negative = people leave)
   | ['share', number, Scope?] // relative % change in market share
+  | ['hold', number, number, Scope?] // %, quarters — how much faster (−: slower) customers there leave; −50 = half speed
   | ['hostility', number]
   | ['relation', number]
   | ['rivalCash', number] // fraction of rival annual revenue
@@ -395,6 +397,8 @@ export interface EventDef {
   opts: EventOption[];
   lesson: string;
   terms?: string[]; // glossary ids
+  /** Flags whose holders take half of this card's shocks: dearer inputs, lost output and lost customers. */
+  soften?: string[];
 }
 
 export interface EventCtx {
@@ -846,7 +850,7 @@ export interface Macro {
 }
 
 export interface TempMod {
-  kind: 'demand' | 'market' | 'wages' | 'inputs' | 'capacity' | 'prod' | 'attrition' | 'valuation' | 'quality';
+  kind: 'demand' | 'market' | 'wages' | 'inputs' | 'capacity' | 'prod' | 'attrition' | 'valuation' | 'quality' | 'hold';
   pct: number;
   until: number; // last turn it applies
   office?: string;

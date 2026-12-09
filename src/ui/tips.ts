@@ -1,7 +1,7 @@
 // Reusable explanations for the numbers that appear on several screens.
 import {
   CITY, DIV_SUPPORT, INDUSTRIES, attritionRate, companyPaid, covenantStatus, creditRating, dividendRoom, dividendSupport, founderReceived, founderStake, founderWealth, headcount,
-  hirePool, marketWage, money, pct, refQuality, type GameState, type Office, type Role,
+  hirePool, invSum, marketWage, money, pct, refQuality, type GameState, type Office, type Role,
 } from '@engine';
 import { $, N, P, explain, tip, x2, type Row, esc } from './kit';
 
@@ -161,8 +161,9 @@ export function wageTip(g: GameState, o: Office, role: Role): string {
 
 export function poolTip(g: GameState, o: Office, role: Role): string {
   const p = hirePool(g, o, role);
+  const prog = invSum(g, 'hirePool', o); // employer branding, a university pipeline
   return N(`~${Math.max(1, Math.round(p))}`, 'Hiring pool', `Roughly how many ${INDUSTRIES[o.ind].roles[role].toLowerCase()} you can land per quarter here. Deeper in big, skilled cities; raise pay or your reputation to widen it. Rivals in the city shrink it.`,
-    [['City talent depth', String(CITY[o.city].talent)], ['Your pay policy', pct(o.pay)], ['Labour market tightness', x2(g.macro.labor)]]);
+    [['City talent depth', String(CITY[o.city].talent)], ['Your pay policy', pct(o.pay)], ['Labour market tightness', x2(g.macro.labor)], ...(prog ? [['Programs and partnerships', `${prog > 0 ? '+' : '−'}${Math.abs(Math.round(prog))}%`] as Row] : [])]);
 }
 
 export function ratingTip(g: GameState): string {

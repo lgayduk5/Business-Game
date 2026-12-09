@@ -11,10 +11,10 @@
     "opts": [
       {
         "label": "Cut early",
-        "hint": "Freeze hiring and trim spending now to protect cash.",
+        "hint": "Freeze hiring (open positions close) and cut head-office costs 15% for two years. Morale takes a knock.",
         "out": [
           {
-            "text": "You moved before the numbers forced you to. The team is rattled.",
+            "text": "You moved before the numbers forced you to. Head office is leaner; the team is rattled.",
             "fx": [["special", "recession"], ["gap", -2], ["special", "freezeHiring"], ["morale", -4, "all"], ["flag", "lean", 8]]
           }
         ]
@@ -432,7 +432,7 @@
     "opts": [
       {
         "label": "Localise supply",
-        "hint": "Rebuild sourcing inside each region. Costly now, immune later.",
+        "hint": "Rebuild sourcing inside each region. Costly now; for four years, tariffs and supply shocks hit half as hard.",
         "out": [{ "text": "Slower, dearer, safer.", "fx": [["inputs", 6, 4], ["cost", 0.05, "cogs"], ["flag", "localised", 16]] }]
       },
       {
@@ -578,6 +578,7 @@
     "cond": { "ind": ["mfg", "retail"] },
     "bind": ["office"],
     "cool": 20,
+    "soften": ["localised"],
     "opts": [
       {
         "label": "Absorb it",

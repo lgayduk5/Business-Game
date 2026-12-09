@@ -91,7 +91,12 @@
         "minItems": 1
       },
       "lesson": { "type": "string", "description": "What the advisor says afterwards" },
-      "terms": { "type": "array", "items": { "type": "string", "description": "" }, "description": "Glossary ids" }
+      "terms": { "type": "array", "items": { "type": "string", "description": "" }, "description": "Glossary ids" },
+      "soften": {
+        "type": "array",
+        "items": { "type": "string", "description": "Flag name" },
+        "description": "Flags whose holders take half of this card's shocks: dearer inputs, lost capacity, productivity, demand and share"
+      }
     },
     "required": ["id", "cat", "title", "text", "opts", "lesson"],
     "additionalProperties": false

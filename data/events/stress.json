@@ -18,7 +18,12 @@
             "fx": [["cost", 0.08, "other"], ["rep", -2], ["share", -3, "all"]],
             "boost": ["flag", "cyber", 2.5]
           },
-          { "w": 0.3, "text": "A class action is filed anyway.", "fx": [["cost", 0.16, "other"], ["rep", -4], ["share", -6, "all"]] }
+          {
+            "w": 0.3,
+            "text": "A class action is filed anyway.",
+            "fx": [["cost", 0.16, "other"], ["rep", -4], ["share", -6, "all"]],
+            "boost": ["flag", "privacy", 0.5]
+          }
         ]
       },
       {
@@ -26,7 +31,12 @@
         "hint": "Find out how bad it is before saying anything.",
         "out": [
           { "w": 0.4, "text": "It was contained. You disclose a small incident.", "fx": [["cost", 0.03, "other"]], "boost": ["flag", "cyber", 2.5] },
-          { "w": 0.6, "text": "It leaks before you are ready.", "fx": [["cost", 0.12, "other"], ["rep", -12], ["share", -12, "all"]] }
+          {
+            "w": 0.6,
+            "text": "It leaks before you are ready.",
+            "fx": [["cost", 0.12, "other"], ["rep", -12], ["share", -12, "all"]],
+            "boost": ["flag", "privacy", 0.5]
+          }
         ]
       },
       {
@@ -97,7 +107,12 @@
         "hint": "No restatement; just stop.",
         "out": [
           { "w": 0.5, "text": "The auditors accept it.", "fx": [], "boost": ["exec", "CFO", 1.5] },
-          { "w": 0.5, "text": "A whistleblower writes to the regulator.", "fx": [["valuation", -30, 6], ["rep", -12], ["cost", 0.1, "other"]] }
+          {
+            "w": 0.5,
+            "text": "A whistleblower writes to the regulator.",
+            "fx": [["valuation", -30, 6], ["rep", -12], ["cost", 0.1, "other"]],
+            "boost": ["flag", "controls", 0.5]
+          }
         ]
       },
       {
@@ -201,6 +216,7 @@
     "title": "Your supplier is in the news",
     "text": "A documentary has filmed conditions inside the offshore factory that makes most of your inputs.",
     "w": 0,
+    "soften": ["resilient"],
     "opts": [
       {
         "label": "Cut them off",
@@ -345,6 +361,7 @@
     "cond": { "ind": ["mfg"], "minTurn": 3 },
     "bind": ["office"],
     "cool": 16,
+    "soften": ["resilient"],
     "opts": [
       {
         "label": "Pay for an emergency rebuild",
@@ -585,6 +602,7 @@
     "text": "A closed shipping lane and a factory fire have created shortages of components everywhere at once.",
     "cond": { "inventory": true, "minTurn": 8 },
     "cool": 24,
+    "soften": ["resilient", "localised"],
     "opts": [
       {
         "label": "Buy whatever is available",
@@ -641,7 +659,8 @@
           {
             "w": 0.6,
             "text": "The allegation is upheld; you fix it and restate quietly.",
-            "fx": [["cost", 0.03, "other"], ["valuation", -5, 2], ["culture", 3]]
+            "fx": [["cost", 0.03, "other"], ["valuation", -5, 2], ["culture", 3]],
+            "boost": ["flag", "controls", 0.5]
           },
           { "w": 0.4, "text": "Nothing is found. The process is still respected.", "fx": [["cost", 0.03, "other"], ["culture", 2]] }
         ]
@@ -650,7 +669,7 @@
         "label": "Handle it internally",
         "hint": "The regional head will look into it.",
         "out": [
-          { "w": 0.5, "text": "It goes away.", "fx": [] },
+          { "w": 0.5, "text": "It goes away.", "fx": [], "boost": ["flag", "controls", 2] },
           { "w": 0.5, "text": "The whistleblower goes to the press.", "fx": [["rep", -10], ["valuation", -15, 4], ["culture", -5]] }
         ]
       }

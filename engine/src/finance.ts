@@ -124,7 +124,7 @@ export function refreshLoanOffers(g: GameState) {
   const r = creditRating(g);
   c.rating = r.rating;
   c.ratingScore = r.score;
-  const spread = Math.max(0.4, r.spread + g.macro.spread * 0.5 + FOUNDER[c.founder].loanSpread + DIFF[g.difficulty].spread - execBonus(c, 'CFO'));
+  const spread = Math.max(0.4, r.spread + g.macro.spread * 0.5 + FOUNDER[c.founder].loanSpread + DIFF[g.difficulty].spread - execBonus(c, 'CFO') + invSum(g, 'spread'));
   const ebitda = Math.max(0, B.ttm(c, (q) => q.ebitda));
   const rev = B.ttm(c, (q) => q.pnl.revenue);
   const b = c.books;

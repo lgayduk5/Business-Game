@@ -211,8 +211,10 @@ export function resolveMarkets(g: GameState, seats: MarketSeat[]) {
       const floor = grid(prep.capacity / D, priceIndex(g, o)); // what the grid takes at this price, from the first quarter
       const target = Math.max(pa.A / total, floor);
       const t = Math.min(target, capShare * 1.08);
-      o.share = clamp(Math.min(Math.max(o.share + def.stick * (t - o.share), floor), capShare * 1.15), 0, 0.95);
-      const churn = o.share * churnOf(g.company.tech[mk.ind] ?? 0);
+      // customers on long contracts (an event's "lock in") leave more slowly, whatever is pulling them away
+      const hold = tempMod(g, 'hold', o);
+      o.share = clamp(Math.min(Math.max(o.share + def.stick * (t < o.share ? hold : 1) * (t - o.share), floor), capShare * 1.15), 0, 0.95);
+      const churn = o.share * churnOf(g.company.tech[mk.ind] ?? 0) * hold;
       o.share -= churn;
       const demand = o.share * D;
       let produced: number, sold: number;
