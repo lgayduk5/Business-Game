@@ -7,7 +7,7 @@ import { evalCond, optionEV, resolveEvent } from './events';
 import { scenarioDef } from './scenarios';
 const noEquity = (g: GameState) => !!scenarioDef(g)?.goal.noEquity;
 import * as F from './finance';
-import { diligence, invAvailable, invCost, licenseOut, licenseValue, startInvestment } from './invest';
+import { diligence, invAvailable, invCost, startInvestment } from './invest';
 const invCostOf = (g: GameState, id: string, scope?: string) => invCost(g, INV[id], scope);
 import { localPrice, marketUnits } from './market';
 import { exec } from './people';
@@ -292,12 +292,8 @@ function biotech(g: GameState) {
   const live = c.investments.filter((i) => i.def === 'drug' && i.state === 'ramp').length;
   const def = INV.drug;
   if (def && live < 2 && c.books.cash > (live ? 0.6 : 0.25) * def.base * 1000 * g.macro.cpi * 2.7) startInvestment(g, 'drug');
-  if (g.equityOffer && runwayQ(g) < 8) F.raiseEquity(g, 0.2);
-  // nearly out of cash with no investor at the table: partner out the most de-risked drug rather than go under
-  if ((globalThis as any).process?.env?.EXP_BOTLIC && runwayQ(g) < 2 && !g.equityOffer) {
-    const best = c.investments.filter((i) => licenseValue(g, i) > 0).sort((a, b) => licenseValue(g, b) - licenseValue(g, a))[0];
-    if (best) licenseOut(g, best.uid);
-  }
+  // take the round on offer: a drug company is paid for by equity, and a gate passed brings the next round (refreshEquityOffer)
+  if (g.equityOffer && runwayQ(g) < 8) F.raiseEquity(g, g.equityOffer.maxPct);
 }
 
 /** One quarter of decisions for a bot. Call before endTurn. */

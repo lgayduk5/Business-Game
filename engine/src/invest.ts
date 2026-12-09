@@ -181,6 +181,7 @@ export function stepInvestments(g: GameState): number {
           const ifPassed = (was.spent + (was.risked * (GATE_PREMIUM / st.p) - was.spent) * g.macro.sentiment) * (c.cap.isPublic ? 1 : PRIVATE_DISCOUNT);
           if (chance(g, p)) {
             g.attribution.luck += (1 - p) * ifPassed;
+            g.counters.gatePassed = g.turn;
             if (inv.stage + 1 < def.stages.length) {
               inv.stage++;
               inv.stageLeft = stageQ(g, def.stages[inv.stage]);

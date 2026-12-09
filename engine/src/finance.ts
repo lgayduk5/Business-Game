@@ -281,8 +281,7 @@ export function newPlant(ind: IndustryId, cost: number, done: number, office?: o
  * worth 1/p as much (that risk is gone); the premium is for the prize ahead. Without it R&D would be a fair coin flip
  * that creates nothing; with it, a programme that keeps passing its gates earns a return on what went into each stage.
  */
-const EXP = (globalThis as any).process?.env ?? {}; // TEMP experiment knobs
-export const GATE_PREMIUM = Number(EXP.EXP_R ?? 1.35);
+export const GATE_PREMIUM = 1.35;
 /** Quarters over which a finished project's value passes into the accounts, as its sales and technology arrive. */
 export const DONE_CARRY_Q = 8;
 /** A partner licensing a project pays this share of its risk-adjusted value: the rest is its price for taking the risk. */
@@ -382,7 +381,7 @@ export function valueCompany(x: ValueInputs): { equity: number; parts: Record<st
   const rateF = clamp(1 - 0.04 * (x.rate - 3), 0.75, 1.15);
   const ops = ((1 - ebitdaW) * byRev + ebitdaW * byEbitda) * qualityF * x.sentiment * rateF;
   const pipeline = x.pipeline ?? 0, promise = x.promise ?? 0, assets = x.assets ?? 0, cip = x.cip ?? 0;
-  const ev = EXP.EXP_ADD ? Math.max(ops + cip, promise, assets) + pipeline : Math.max(ops + pipeline + cip, promise, assets);
+  const ev = Math.max(ops + pipeline + cip, promise, assets);
   const minority = x.minority ?? 0;
   const equity = Math.max(0, ev + x.cash - x.debt - minority);
   return {
@@ -468,7 +467,7 @@ export function valuation(g: GameState): { equity: number; parts: Record<string,
     // a plant being built is carried at cost until it runs (without this, building one on borrowed money wiped out the
     // equity until the plant came online: the loan counted at once, the plant not at all)
     cip: plantAtCost(g),
-    promise: 2.2e6 * g.macro.cpi * sentiment * (1 + companyHeadcount(c) / 40) * Math.exp(-g.turn / 24) * (c.primary === 'biotech' ? Number(EXP.EXP_PROM ?? 1) : 1),
+    promise: 2.2e6 * g.macro.cpi * sentiment * (1 + companyHeadcount(c) / 40) * Math.exp(-g.turn / 24),
     assets: 0.5 * (b.ppe - b.accDep) + 0.6 * b.ar + 0.4 * b.inventory,
     // the funds' stakes, valued as the market values the rest of the company (no infrastructure-fund premium)
     minority: c.offices.reduce((s, o) => s + (o.minority ?? 0) * plantEquity(g, o, 1), 0),
@@ -520,7 +519,11 @@ export function refreshEquityOffer(g: GameState) {
   const cap = c.cap;
   g.equityOffer = undefined;
   if (cap.isPublic || cap.ipoStage > 0) return;
-  if (g.turn - cap.lastRoundTurn < 3 && cap.rounds > 0) return;
+  // Results bring investors back early: the quarter after a stage gate is passed they will talk, however recent the last
+  // round (a programme that has just cleared a gate is when it raises; without this a drug company burned through its
+  // cash between rounds while its value sat on paper).
+  const fresh = g.counters.gatePassed === g.turn - 1;
+  if (g.turn - cap.lastRoundTurn < 3 && cap.rounds > 0 && !fresh) return;
   const s = g.macro.sentiment;
   const growth = revenueGrowth(c);
   const last = c.quarters[c.quarters.length - 1];
@@ -529,8 +532,9 @@ export function refreshEquityOffer(g: GameState) {
   // Investors need a story — growth, a pipeline, or a young company with promise — and a reason you need the money.
   // A pipeline with results (a project past a stage gate) is a growth story in its own right; one that has only been
   // started is not (counting any pipeline let a project started this quarter, and stopped after the raise, buy the round).
-  const proven = EXP.EXP_APP === 'old' ? pipelineValue(g) : pipelineValue(g, true);
-  const story = proven > 0.3 * Math.max(1, c.valuation) ? Math.max(growth, 0.35) : growth;
+  const proven = pipelineValue(g, true);
+  const pipelineStory = proven > 0.3 * Math.max(1, c.valuation);
+  const story = pipelineStory ? Math.max(growth, 0.35) : growth;
   const appetite = DIFF[g.difficulty].appetite + equityAppetite(s, story, runway) + (g.turn < 8 ? 0.5 : 0) + (proven > 0 ? 0.35 : 0);
   if (appetite < 0.2) return;
   const enthusiasm = clamp(randRange(g, 0.85, 1.12) * (0.9 + 0.15 * Math.min(1, appetite)), 0.7, 1.25);
@@ -539,8 +543,13 @@ export function refreshEquityOffer(g: GameState) {
   const pre = Math.max(400_000, (c.valuation - net) * enthusiasm + net);
   const down = cap.lastPost > 0 && pre < cap.lastPost * 0.9;
   g.equityOffer = {
-    round: ROUNDS[Math.min(cap.rounds, ROUNDS.length - 1)], investor: pick(g, NAMES.investors), pre, maxPct: s < 0.9 ? 0.3 : 0.25,
-    note: down ? 'This would be a down round: a lower valuation than your last raise. Expect unhappy employees and earlier investors.' : s < 0.9 ? 'Capital is scarce right now; investors want a bigger stake.' : 'Standard terms. One board seat.',
+    round: ROUNDS[Math.min(cap.rounds, ROUNDS.length - 1)], investor: pick(g, NAMES.investors), pre,
+    // a company valued mostly for its proven pipeline has years of trials to pay for, and investors fund it in bigger rounds
+    maxPct: pipelineStory ? 0.35 : s < 0.9 ? 0.3 : 0.25,
+    note: down ? 'This would be a down round: a lower valuation than your last raise. Expect unhappy employees and earlier investors.'
+      : fresh && g.turn - cap.lastRoundTurn < 3 && cap.rounds > 0 ? 'Your stage-gate result has brought investors back sooner than usual.'
+      : pipelineStory ? 'Your pipeline has results. Investors will take up to 35% to fund the stages ahead.'
+      : s < 0.9 ? 'Capital is scarce right now; investors want a bigger stake.' : 'Standard terms. One board seat.',
   };
 }
 
