@@ -1,7 +1,7 @@
 // Event engine: conditions, context binding, weighted outcomes with stat checks, effects, chains.
 import * as B from './books';
 import { CITIES, CITY, EVENT, EVENTS, INDUSTRIES, INV, REGIONS, hasInventory, isCapital } from './content';
-import { addNol, dilute, founderStake, outsideShares, retireShares } from './finance';
+import { addNol, dilute, founderStake, fundsShare, outsideShares, plantFairValue, retireShares } from './finance';
 import { localPrice, market, marketUnits } from './market';
 import { addMod, hasFlag, news, setFlag } from './mods';
 import { DIFF } from './difficulty';
@@ -577,7 +577,14 @@ const SPECIAL_MONEY: Record<string, (g: GameState, ctx: EventCtx, arg: number) =
   buyRivalOffice: (g, ctx) => {
     const r = g.rivals.find((x) => x.id === ctx.rival);
     const ro = ctx.city ? r?.offices.find((x) => x.city === ctx.city) : r?.offices[0];
-    return ro ? { spend: -Math.min(Math.max(0, g.company.books.cash) * 0.8, ro.share * marketUnits(g, ro.city, ro.ind) * localPrice(g, ro.city, ro.ind) * 2.5) } : {};
+    if (!ro) return {};
+    const price = Math.min(Math.max(0, g.company.books.cash) * 0.8, ro.share * marketUnits(g, ro.city, ro.ind) * localPrice(g, ro.city, ro.ind) * 2.5);
+    // a fund that owns part of your plant there pays its share
+    return { spend: -price, finance: fundsShare(g, [ro], price) };
+  },
+  mergeRival: (g, ctx) => {
+    const r = g.rivals.find((x) => x.id === ctx.rival);
+    return r ? { finance: fundsShare(g, r.offices, Math.max(r.valuation, plantFairValue(r.offices))) } : {};
   },
   paydown: (g, _ctx, arg) => ({ finance: -Math.min(Math.max(0, g.company.books.cash) * 0.8, g.company.books.debt * arg) }),
   paydownLoan: (g, ctx) => ({ finance: -Math.min(0.4 * (g.company.loans.find((l) => l.id === ctx.loan)?.principal ?? 0), Math.max(0, g.company.books.cash) * 0.7) }),

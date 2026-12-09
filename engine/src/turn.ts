@@ -232,7 +232,7 @@ export function companyClose(g: GameState, open: QuarterOpen): QuarterClose {
     res.contribution = res.revenue - res.materials - wages - res.rent - res.facility - res.marketing - res.hiring - res.training;
     // an office opened this quarter cannot sell until its first staff arrive: what it costs meanwhile is part of opening it
     if (o.opened === g.turn && !o.hist.length) c.opening = (c.opening ?? 0) + Math.max(0, -res.contribution);
-    for (const p of o.ramp ?? []) if (p.rev && p.done <= g.turn) p.rev.push(res.revenue);
+    for (const p of o.ramp ?? []) if (p.rev && p.done <= g.turn) p.rev.push(res.revenue * (p.part ?? 1));
     revenue += res.revenue;
     arTarget += (res.revenue * def.dso * slow) / 90;
     defTarget += res.revenue * def.deferred;

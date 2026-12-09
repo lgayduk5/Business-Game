@@ -79,7 +79,8 @@ describe('rivals run on the same economics as the player', () => {
   it('rival margins look like their industry, and they do not hoard cash', () => {
     const margins: number[] = [];
     const cashToRev: number[] = [];
-    for (let s = 0; s < 3; s++) {
+    // six games: rival margins spread widely, and the median of three moved five points when the player's staffing changed
+    for (let s = 0; s < 6; s++) {
       const g = play(newGame(opts({ industry: 'saas', seed: 'rival-margin-' + s })), 40);
       // the Big Tech entrant arrives with a war chest by design, so it is not counted
       for (const r of g.rivals.filter((x) => x.alive && x.personality !== 'bigtech')) {

@@ -1,10 +1,10 @@
 // Offices: staffing, pay, capacity — and the regional levers that shape demand.
 import {
-  CITY, INDUSTRIES, PLANT_STAKE, REGIONS, ROLES, assetFinanceLTV, canRecycle, hasInventory, expandCapacity, expandCost, fire, forecastQuarter, gmOf, headcount, isCapital, marketWage, money, officeById, pct, plantEquity, plantValue, priceIndex, sellCapacity, sellPlantStake,
-  setBackfill, setMarketing, setPay, setPrice, setReqs, setTraining, severanceCost, staffingHint, unitVarCost, closeOffice,
+  CITY, INDUSTRIES, PLANT_STAKE, REGIONS, ROLES, assetFinanceLTV, canRecycle, hasInventory, expandCapacity, expandCost, expandFunding, fire, forecastQuarter, gmOf, headcount, isCapital, marketWage, money, officeById, pct, plantEquity, plantValue, priceIndex, sellCapacity, sellPlantStake,
+  opsNeed, setBackfill, setMarketing, setPay, setPrice, setReqs, setTraining, severanceCost, staffingHint, unitVarCost, closeOffice,
   type Forecast, type GameState, type Office, type RegionId, type Role, type IndustryId,
 } from '@engine';
-import { $, N, esc, explain, lineChart, seg, slider, stepper, tip } from '../kit';
+import { $, N, esc, explain, lineChart, seg, slider, stepper, tip, x2, type Row } from '../kit';
 import { act, on, render, ui } from '../store';
 import { modals, screens } from '../shell';
 import { attritionTip, capacityTip, moraleTip, poolTip, qualityTip, shareTip, wageTip } from '../tips';
@@ -60,7 +60,7 @@ function officeView(g: GameState): string {
     ${ROLES.map((r) => {
       const s = o.staff[r];
       const sug = r === 'ops' || r === 'admin' ? hint[r] : 0;
-      return `<tr><td><b>${def.roles[r]}</b>${sug > s.n + s.reqs ? `<br><span class="small hi">need about ${sug}</span>` : ''}</td>
+      return `<tr><td><b>${def.roles[r]}</b>${sug > s.n + s.reqs ? `<br><span class="small hi">need about ${r === 'ops' ? opsNeedTip(g, o) : adminNeedTip(o, sug)}</span>` : ''}</td>
         <td class="num">${N(s.n, def.roles[r], roleText(r, def.roles[r]), [['Joined last quarter (still ramping)', String(s.fresh)], ['Market wage', money(marketWage(g, o, r))]])}</td>
         <td class="num">${N(s.skill.toFixed(0), 'Skill', 'Average skill, 0–100. Rises with tenure and training, diluted by new hires. Paying above market attracts better candidates.')}</td>
         <td>${stepper(s.reqs, 'reqs', `data-office="${o.id}" data-role="${r}"`)} <span class="small muted">pool ${poolTip(g, o, r)}</span></td>
@@ -131,10 +131,14 @@ function plantView(g: GameState, o: Office): string {
     <div>Under construction</div><div>${o.building.length ? o.building.map((b) => `${Math.round(b.units).toLocaleString()} (${b.ready > g.turn ? `ready in ${b.ready - g.turn} qtr` : 'online this quarter'})`).join(', ') : 'nothing'}</div></div>
     ${slider({ label: 'Build more', act: 'buildAmt', attrs: `data-office="${o.id}"`, min: step, max: step * 40, step, value: pending, fmt: 'x', help: `${money(expandCost(g, o, pending))} now, ready in ${def.buildQ} quarters. Then depreciated over ${def.deprQ / 4} years.` })}
     <div class="row"><button class="btn primary" data-a="build" data-office="${o.id}" data-units="${pending}">Build ${pending.toLocaleString()} units for ${money(expandCost(g, o, pending))}</button>
-    <button class="btn" data-a="buildFin" data-office="${o.id}" data-units="${pending}">${tip(`Finance ${Math.round(assetFinanceLTV(o.ind) * 100)}% against the asset`, explain(INDUSTRIES[o.ind].capPerUnit >= 10 ? 'Project finance' : 'Equipment finance', `Lenders fund ${Math.round(assetFinanceLTV(o.ind) * 100)}% of the build, secured on the new asset, at a fixed rate over ${INDUSTRIES[o.ind].capPerUnit >= 10 ? 20 : 7} years. You put in ${money(expandCost(g, o, pending) * (1 - assetFinanceLTV(o.ind)) * (1 - (o.minority ?? 0)))}${o.minority ? `; the fund that owns ${Math.round(o.minority * 100)}% of the plant puts in its share` : ''}. You also pay a 1% arrangement fee on the loan. The loan carries a coverage covenant: EBITDA must stay above 1.2× interest.`, undefined, ['leverage', 'covenant']), 'plain')}</button>
+    <button class="btn" data-a="buildFin" data-office="${o.id}" data-units="${pending}">${tip(`Finance ${Math.round(assetFinanceLTV(o.ind) * 100)}% against the asset`, explain(INDUSTRIES[o.ind].capPerUnit >= 10 ? 'Project finance' : 'Equipment finance', `Lenders fund ${Math.round(assetFinanceLTV(o.ind) * 100)}% of the build, secured on the new asset, at a fixed rate over ${INDUSTRIES[o.ind].capPerUnit >= 10 ? 20 : 7} years. You put in the rest${o.minority ? `, less the share of the fund that owns ${Math.round(o.minority * 100)}% of the plant,` : ''} and a 1% arrangement fee on the loan. The loan carries a coverage covenant: EBITDA must stay above 1.2× interest.`, fundingRows(expandFunding(g, o, pending, true)), ['leverage', 'covenant']), 'plain')}</button>
     ${o.cap > step ? `<button class="btn sm danger" data-a="sellCap" data-office="${o.id}" data-units="${step}">Sell ${step} units</button>` : ''}</div>
     ${INDUSTRIES[o.ind].capPerUnit >= 10 ? recycleBlock(g, o) : ''}</div>`;
 }
+
+/** Who pays for a financed build, down to the cash of your own it takes. */
+const fundingRows = (f: ReturnType<typeof expandFunding>): Row[] => [['Cost of the build', money(f.cost)], ['− lent against the new asset', money(-f.lent)],
+  ...(f.partner ? [['− the plant’s fund, its share of the rest', money(-f.partner)] as Row] : []), ['+ arrangement fee, 1% of the loan', money(f.fee)], ['Your own money', money(f.own), true]];
 
 /** Capital recycling: sell part of a running plant to an infrastructure fund. */
 function recycleBlock(g: GameState, o: Office): string {
@@ -143,6 +147,24 @@ function recycleBlock(g: GameState, o: Office): string {
   const price = PLANT_STAKE * plantEquity(g, o);
   return `<div class="row" style="margin-top:10px;gap:8px;align-items:center"><button class="btn" data-a="recycle" data-office="${o.id}" ${why ? 'disabled' : ''}>${tip(`Sell ${Math.round(PLANT_STAKE * 100)}% to a fund${why ? '' : ` for ${money(price)}`}`, explain('Capital recycling', `Infrastructure funds pay well for running plants because they accept a lower return for steady cash. Selling ${Math.round(PLANT_STAKE * 100)}% of this one raises money to build the next. From then on the fund receives its share of what the plant earns after its loan is serviced, and the stake no longer counts towards your company's value.`,
     [['A fund values the whole plant at', money(plantValue(g, o))], ['Less the loans secured on it', money(plantValue(g, o) - plantEquity(g, o))], [`Price for ${Math.round(PLANT_STAKE * 100)}%`, money(price)], ['You receive, after 2% fees', money(price * 0.98), true]], ['valuation']), 'plain')}</button>${why ? `<span class="small muted">${esc(why)}</span>` : ''}</div>`;
+}
+
+/** The staffing hint's sum: next quarter's customers over what a settled team produces. */
+function opsNeedTip(g: GameState, o: Office): string {
+  const def = INDUSTRIES[o.ind];
+  const n = opsNeed(g, o);
+  const p = n.prod;
+  const units = (x: number) => Math.round(x).toLocaleString();
+  const rows: Row[] = [['Customers you can expect next quarter (units)', units(n.want)], ['With 10% to spare', units(n.want * 1.1)]];
+  if (n.units < n.want * 1.1) rows.push(['Capped at what the plant can make', units(n.units)]);
+  rows.push([`Output of each of your ${def.roles.ops.toLowerCase()} at full productivity`, String(n.perHead)], ['× productivity next quarter', x2(p.now)]);
+  if (Math.abs(p.ramp - 1) > 0.005) rows.push(['÷ new hires still ramping up', x2(p.ramp)]);
+  if (Math.abs(p.passing - 1) > 0.005) rows.push(['÷ event effects and integration ending within two quarters', x2(p.passing)]);
+  rows.push(['= output of each, once settled', x2(n.perHead * p.settled, 1)], [`${def.roles.ops} needed`, String(n.ops), true]);
+  return N(n.ops, `${def.roles.ops} needed`, `Enough people to serve the customers you can expect next quarter, with 10% to spare, at what a settled team produces. Someone you hire now joins at the end of the quarter and is up to speed a quarter later, so what is over by then is left out: new hires still ramping up, and event effects or the integration of an acquisition that end within two quarters.`, rows, ['capacity', 'utilisation']);
+}
+function adminNeedTip(o: Office, need: number): string {
+  return N(need, 'Administrators needed', 'About one for every 14 people in the office; with fewer, everyone’s productivity suffers.', [['People in the office', String(headcount(o))], ['÷ 14, rounded up', String(need), true]]);
 }
 
 const roleText = (r: Role, name: string) =>

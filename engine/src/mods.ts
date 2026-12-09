@@ -38,11 +38,11 @@ export function invSum(g: GameState, key: keyof InvFx, o?: Office, region?: Regi
   return s;
 }
 
-/** Product of temporary modifiers of a kind that apply to this office (or company-wide if none given). */
-export function tempMod(g: GameState, kind: TempMod['kind'], o?: Office): number {
+/** Product of temporary modifiers of a kind that apply to this office (or company-wide if none given), in quarter `at`. */
+export function tempMod(g: GameState, kind: TempMod['kind'], o?: Office, at = g.turn): number {
   let m = 1;
   for (const t of g.mods) {
-    if (t.kind !== kind || t.until < g.turn) continue;
+    if (t.kind !== kind || t.until < at) continue;
     if (t.office && (!o || t.office !== o.id)) continue;
     if (t.region && (!o || CITY[o.city].region !== t.region)) continue;
     if (t.ind && (!o || o.ind !== t.ind)) continue;

@@ -488,16 +488,20 @@ export interface OfficeResult {
 /**
  * Plant finished or opened in the last year or two. It is carried partly at cost until a year of its sales is in the
  * accounts (decision 85). A new office in a grid industry also records its sales, which stay out of growth until they
- * are like-for-like (decision 89).
+ * are like-for-like (decision 89). A business you bought is recorded the same way (`bought`), at the price paid.
  */
 export interface NewPlant {
   cost: number;
   /** First quarter it could sell. */
   done: number;
-  /** New grid offices only: the office's sales each quarter from `done`, until it has two full years of them. */
+  /** New grid offices and businesses bought: their sales each quarter from `done`, until there are two full years of them. */
   rev?: number[];
   /** Rivals only: the office it belongs to, as "city:industry". The record goes when the office does. */
   at?: string;
+  /** A business bought (an acquisition or a rival's office), not plant; `cost` is what you paid for it. */
+  bought?: boolean;
+  /** The share of the office's sales `rev` follows (all if absent): a business bought into an office that already sold. */
+  part?: number;
 }
 
 export interface Office {
@@ -513,7 +517,7 @@ export interface Office {
   training: number; // 0..3
   cap: number; // facility capacity, units/quarter
   building: { units: number; ready: number; cost: number }[];
-  /** Plant finished or opened recently: valued partly at cost until a full year of its sales is in the accounts. */
+  /** Plant finished or opened recently, and businesses bought: valued partly at cost until a full year of their sales is in the accounts. */
   ramp?: NewPlant[];
   ppe: number; // gross
   accDep: number;

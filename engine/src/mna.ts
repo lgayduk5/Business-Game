@@ -2,7 +2,7 @@
 import * as B from './books';
 import { CITIES, CITY, INDUSTRIES, NAMES, isCapital } from './content';
 import { scheduleEvent } from './events';
-import { noteAcquisition } from './finance';
+import { noteAcquisition, noteBought } from './finance';
 import { localPrice, market, marketUnits } from './market';
 import { addMod, news } from './mods';
 import { makeOffice } from './newgame';
@@ -85,6 +85,7 @@ export function acquireTarget(g: GameState, id: string): ActionResult {
   const fair = t.cap * def.capPerUnit * 1000 * 0.6;
   const split = { ops: Math.max(1, Math.round(t.staff * 0.7)), sales: Math.round(t.staff * 0.15), rnd: Math.round(t.staff * 0.05), admin: Math.max(1, Math.round(t.staff * 0.1)) };
   const before = companyHeadcount(c);
+  const shareBefore = o?.share ?? 0;
   if (o) {
     for (const r of ['ops', 'sales', 'rnd', 'admin'] as const) {
       const s = o.staff[r];
@@ -105,6 +106,7 @@ export function acquireTarget(g: GameState, id: string): ActionResult {
   if (partner > 0) B.issueEquity(c, partner);
   B.acquire(c, t.price, fair, o);
   noteAcquisition(g, t.price);
+  noteBought(g, o, t.price - partner, shareBefore); // your share of it; the fund's is its stake
   o.integration = 4;
   const ratio = t.staff / Math.max(1, before + t.staff);
   c.culture = clamp(c.culture - (1 + ratio * Math.abs(c.culture - t.culture) * 0.5), 0, 100);

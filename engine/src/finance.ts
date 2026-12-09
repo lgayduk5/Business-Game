@@ -1,10 +1,11 @@
 // Corporate finance: valuation, credit rating, debt and covenants, equity rounds, IPO, share price.
 import * as B from './books';
-import { CITY, FOUNDER, INDUSTRIES, INV, NAMES } from './content';
+import { CITY, FOUNDER, INDUSTRIES, INV, NAMES, isCapital } from './content';
+import { localPrice, marketUnits } from './market';
 import { invSum, news, tempMod } from './mods';
 import { DIFF, SPRINT_BARS } from './difficulty';
 import { companyHeadcount, exec, execBonus } from './people';
-import type { ActionResult, CapTable, Company, GameState, IndustryId, Loan, LoanOffer, NewPlant, Office, Rival } from './types';
+import type { ActionResult, CapTable, Company, GameState, IndustryId, Loan, LoanOffer, NewPlant, Office, Rival, RivalOffice } from './types';
 import { clamp, money, nextUid, normal, pick, randRange } from './util';
 
 const RATINGS: [number, string, number, number][] = [
@@ -304,6 +305,7 @@ export interface ValueInputs {
   debt: number;
   pipeline?: number; // risk-adjusted R&D still in progress
   cip?: number; // plant under construction, at cost: it earns nothing yet, but it is worth what it cost to build
+  bought?: number; // businesses bought, at the price paid until a year of their sales is in the accounts
   promise?: number; // what a young company is worth on its story alone
   assets?: number; // what the assets would fetch
   minority?: number; // value of stakes in its plants that outside funds own
@@ -331,13 +333,13 @@ export function valueCompany(x: ValueInputs): { equity: number; parts: Record<st
   const qualityF = (1 + (x.tech - 50) / 250) * (1 + (x.brand - 30) / 300) * (0.9 + (0.2 * x.reputation) / 100);
   const rateF = clamp(1 - 0.04 * (x.rate - 3), 0.75, 1.15);
   const ops = ((1 - ebitdaW) * byRev + ebitdaW * byEbitda) * qualityF * x.sentiment * rateF;
-  const pipeline = x.pipeline ?? 0, promise = x.promise ?? 0, assets = x.assets ?? 0, cip = x.cip ?? 0;
-  const ev = Math.max(ops + pipeline + cip, promise, assets);
+  const pipeline = x.pipeline ?? 0, promise = x.promise ?? 0, assets = x.assets ?? 0, cip = x.cip ?? 0, bought = x.bought ?? 0;
+  const ev = Math.max(ops + pipeline + cip + bought, promise, assets);
   const minority = x.minority ?? 0;
   const equity = Math.max(0, ev + x.cash - x.debt - minority);
   return {
     equity,
-    parts: { minority, rev: x.rev, ebitda: x.ebitda, mult, growth: x.growth, growthF, margin, target, marginF, byRev, byEbitda, ebitdaMult, ebitdaW, qualityF, sentiment: x.sentiment, rate: x.rate, rateF, ops, pipeline, cip, promise, assets, ev, cash: x.cash, debt: x.debt },
+    parts: { minority, rev: x.rev, ebitda: x.ebitda, mult, growth: x.growth, growthF, margin, target, marginF, byRev, byEbitda, ebitdaMult, ebitdaW, qualityF, sentiment: x.sentiment, rate: x.rate, rateF, ops, pipeline, cip, bought, promise, assets, ev, cash: x.cash, debt: x.debt },
   };
 }
 
@@ -357,6 +359,25 @@ export const plantLoans = (g: GameState, o: Office) => g.company.loans.filter((l
 export const plantEquity = (g: GameState, o: Office, fundPremium = 1.25) => Math.max(0, plantValue(g, o, fundPremium) - plantLoans(g, o).reduce((s, l) => s + l.principal, 0));
 /** This quarter's interest and scheduled repayment on the loans secured on an office's plant. */
 export const plantDebtService = (g: GameState, o: Office) => plantLoans(g, o).reduce((s, l) => s + (l.principal * loanRate(g, l)) / 400 + Math.min(l.principal, l.amort), 0);
+
+/** What the plant in some rival offices is worth to a buyer: 60% of what it would cost to build. */
+export const plantFairValue = (offices: readonly RivalOffice[]) => offices.reduce((s, ro) => s + (isCapital(ro.ind) ? ro.cap * INDUSTRIES[ro.ind].capPerUnit * 1000 * 0.6 : 0), 0);
+/** A deal's price split over the rival offices bought, in proportion to their sales (evenly if none sell). */
+export function dealSplit(g: GameState, offices: readonly RivalOffice[], paid: number): number[] {
+  const sales = offices.map((ro) => ro.share * marketUnits(g, ro.city, ro.ind) * localPrice(g, ro.city, ro.ind));
+  const tot = sales.reduce((s, x) => s + x, 0);
+  return sales.map((x) => paid * (tot > 0 ? x / tot : 1 / offices.length));
+}
+/** The fund that owns part of your plant where a rival office would be merged into one of your offices, if any. */
+export const fundStakeIn = (g: GameState, ro: RivalOffice) => g.company.offices.find((o) => o.city === ro.city && o.ind === ro.ind)?.minority ?? 0;
+/**
+ * What the funds that own part of your plants put into a deal for rival offices. An office bought into a plant a fund
+ * part-owns enlarges the fund's stake, so the fund pays its share of that office's part of the price, as it does for a
+ * business bought into the plant (mna.ts) or an expansion. Without it the fund took its share of the bought plant's
+ * earnings and value for nothing.
+ */
+export const fundsShare = (g: GameState, offices: readonly RivalOffice[], paid: number) =>
+  dealSplit(g, offices, paid).reduce((s, x, i) => s + fundStakeIn(g, offices[i]) * x, 0);
 
 /** Private companies trade at a discount for illiquidity — on the business, not on the cash in the bank. */
 export const PRIVATE_DISCOUNT = 0.8;
@@ -394,9 +415,25 @@ export function noteAcquisition(g: GameState, paid: number, rivalId?: number) {
 export const rampCarry = (g: GameState, r: { done: number }) => Math.max(0, 1 - (g.turn - r.done + 1) / 4);
 /** New plant still matters to valuation: part of it is carried at cost, or its sales are not yet like-for-like. */
 export const plantStillNew = (g: GameState, r: NewPlant) => rampCarry(g, r) > 0 || (!!r.rev && r.rev.length < LIKE_FOR_LIKE_Q);
+/** The part of an office's recent plant (or, with `bought`, of the businesses it bought) the accounts do not yet reflect. */
+const carried = (g: GameState, o: Office, bought: boolean) => (o.ramp ?? []).reduce((t, r) => t + (!!r.bought === bought ? r.cost * rampCarry(g, r) : 0), 0);
 /** Plant under construction, plus the part of recently finished plant that the accounts do not yet reflect, at cost. */
-export const plantAtCost = (g: GameState) =>
-  g.company.offices.reduce((s, o) => s + o.building.reduce((t, b) => t + b.cost, 0) + (o.ramp ?? []).reduce((t, r) => t + r.cost * rampCarry(g, r), 0), 0);
+export const plantAtCost = (g: GameState) => g.company.offices.reduce((s, o) => s + o.building.reduce((t, b) => t + b.cost, 0) + carried(g, o, false), 0);
+/** Businesses bought, at the price paid, for the part of them the accounts do not yet reflect. */
+export const boughtAtCost = (g: GameState) => g.company.offices.reduce((s, o) => s + carried(g, o, true), 0);
+/**
+ * Record a business bought into an office, for valuation, as new plant is recorded. A deal used to read as growth: the
+ * bought sales re-rated the whole company until they counted in both years compared (and the value could be timed for
+ * the end of a game), while the price had simply left the bank. Now the business is carried at what was paid, less a
+ * quarter for each quarter of its sales in the trailing year, and its sales stay out of growth until both years compared
+ * include them. Bought into an office that already sold, it is the share of the office's customers that came with it,
+ * and the office's older records follow only the rest. `shareBefore` is the office's market share before the deal.
+ */
+export function noteBought(g: GameState, o: Office, paid: number, shareBefore: number) {
+  const part = o.share > 0 ? clamp((o.share - shareBefore) / o.share, 0, 1) : 1;
+  for (const r of o.ramp ?? []) if (r.rev) r.part = (r.part ?? 1) * (1 - part);
+  (o.ramp ??= []).push({ cost: Math.max(0, paid), done: g.turn, rev: [], bought: true, part });
+}
 
 /** The player's company, valued. Returns equity value and every factor that went into it. */
 export function valuation(g: GameState): { equity: number; parts: Record<string, number> } {
@@ -410,7 +447,7 @@ export function valuation(g: GameState): { equity: number; parts: Record<string,
     // before the first sale): left in the trailing year, it cut the multiple on the whole business for a year, then
     // lifted it again (rivals pay theirs out of cash and sell from their first quarter, so theirs never reaches EBITDA)
     ebitda: B.ttm(c, (q) => q.ebitda + (q.opening ?? 0)),
-    // like-for-like: a new grid plant's sales are not growth until both years compared include them
+    // like-for-like: the sales of a new grid plant or a business bought are not growth until both years compared include them
     growth: growthOf(likeForLike(revs, c.offices.flatMap((o) => o.ramp ?? []))),
     mix: revenueMix(c),
     tech: c.tech[c.primary] ?? 40, brand: c.brand, reputation: c.reputation, sentiment, rate: g.macro.rate,
@@ -418,6 +455,8 @@ export function valuation(g: GameState): { equity: number; parts: Record<string,
     // a plant being built is carried at cost until it runs (without this, building one on borrowed money wiped out the
     // equity until the plant came online: the loan counted at once, the plant not at all)
     cip: plantAtCost(g),
+    // so is a business bought, at the price paid, until its sales are in the trailing year
+    bought: boughtAtCost(g),
     promise: 2.2e6 * g.macro.cpi * sentiment * (1 + companyHeadcount(c) / 40) * Math.exp(-g.turn / 24),
     assets: 0.5 * (b.ppe - b.accDep) + 0.6 * b.ar + 0.4 * b.inventory,
     // the funds' stakes, valued as the market values the rest of the company (no infrastructure-fund premium)
