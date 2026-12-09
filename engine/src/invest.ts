@@ -2,8 +2,9 @@
 import * as B from './books';
 import { CITY, INDUSTRIES, INV, INVESTMENTS } from './content';
 import { applyFx, queueEvent } from './events';
-import { curveMult, news } from './mods';
+import { curveMult, fxLines, news } from './mods';
 import { execBonus } from './people';
+import { FLAGS } from './flagData';
 import type { ActionResult, ActiveInvestment, GameState, IndustryId, InvestmentDef, RegionId } from './types';
 import { chance, clamp, money, nextUid } from './util';
 
@@ -260,33 +261,11 @@ export function stepInvestments(g: GameState): number {
   return ap;
 }
 
-/** Plain-language list of what an investment does at full effect. */
+/** Plain-language list of what an investment does at full effect, its flag included (hedged, resilient). */
 export function fxSummary(def: InvestmentDef): string[] {
-  const f = def.fx;
-  const s = (n: number, unit = '%') => `${n > 0 ? '+' : '−'}${Math.abs(n)}${unit}`;
-  const out: string[] = [];
-  if (f.prod) out.push(`${s(f.prod)} operations productivity`);
-  if (f.capacity) out.push(`${s(f.capacity)} capacity`);
-  if (f.demand) out.push(`${s(f.demand)} pull with customers`);
-  if (f.quality) out.push(`${s(f.quality, '')} quality`);
-  if (f.tech) out.push(`${s(f.tech, '')} technology`);
-  if (f.inputCost) out.push(`${s(f.inputCost)} input costs`);
-  if (f.wageCost) out.push(`${s(f.wageCost)} wage costs`);
-  if (f.salesEff) out.push(`${s(f.salesEff)} sales effectiveness`);
-  if (f.rdEff) out.push(`${s(f.rdEff)} R&D effectiveness`);
-  if (f.attrition) out.push(`${s(f.attrition)} attrition`);
-  if (f.hirePool) out.push(`${s(f.hirePool)} hiring pool`);
-  if (f.morale) out.push(`${s(f.morale, '')} morale`);
-  if (f.brand) out.push(`${s(f.brand, '')} brand a quarter`);
-  if (f.regionBrand) out.push(`${s(f.regionBrand, '')} regional brand a quarter`);
-  if (f.culture) out.push(`${s(f.culture, '')} culture a quarter`);
-  if (f.skill) out.push(`${s(f.skill, '')} skill a quarter`);
-  if (f.rep) out.push(`${s(f.rep, '')} reputation a quarter`);
-  if (f.esg) out.push(`${s(f.esg, '')} ESG a quarter`);
-  if (f.loyalty) out.push(`${s(f.loyalty, '')} key-person loyalty a quarter`);
-  if (f.income) out.push(`${(f.income * 400).toFixed(1)}% a year in income or savings`);
-  if (f.tax) out.push(`${s(f.tax)} tax bill`);
-  if (f.intel) out.push('full visibility of rivals');
+  const out = fxLines(def.fx);
   if (def.hit) out.push(`${(def.hit.p * 100).toFixed(1)}% chance a quarter of a ${def.hit.mult}× payout`);
+  const flag = def.flag ? FLAGS[def.flag]?.text : undefined;
+  if (flag) out.push(flag.toLowerCase());
   return out;
 }
