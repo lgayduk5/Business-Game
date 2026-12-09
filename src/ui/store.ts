@@ -35,7 +35,7 @@ export const markHooks: (() => void)[] = [];
 export function mark(key: string) {
   if (ui.g && !ui.g.counters['tut:' + key]) {
     ui.g.counters['tut:' + key] = 1;
-    persist.touch(ui.g);
+    if (ui.screen === 'game') persist.touch(ui.g); // goes with the next save
     for (const h of markHooks) h();
   }
 }
