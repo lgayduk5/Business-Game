@@ -66,7 +66,11 @@ export function expandCost(g: GameState, o: Office, units: number): number {
 }
 /** Share of a plant expansion lenders will finance against the new asset (project or equipment finance). */
 export const assetFinanceLTV = (ind: IndustryId) => (INDUSTRIES[ind].capPerUnit >= 10 ? 0.7 : 0.5);
-/** Project or equipment finance secured on a plant: fixed rate, amortising, covenants waived until it is built. */
+/**
+ * Project or equipment finance secured on a plant: fixed rate, amortising. The covenant is not tested while the plant
+ * is being built or in its first three quarters of output (waivedUntil is inclusive): the first test comes once the
+ * twelve-month EBITDA it is measured on includes a full year of the plant.
+ */
 function assetLoan(g: GameState, o: Office, lent: number, buildQ: number) {
   const c = g.company;
   const project = INDUSTRIES[o.ind].capPerUnit >= 10;

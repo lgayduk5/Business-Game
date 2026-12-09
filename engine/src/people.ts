@@ -215,7 +215,11 @@ export function personLeaves(g: GameState, p: Person, why = 'resigned'): string 
     switch (p.role) {
       case 'CTO':
         c.tech[c.primary] = clamp((c.tech[c.primary] ?? 0) - 3 * soft, 5, 100);
-        for (const o of c.offices) o.staff.rnd.n = Math.max(0, o.staff.rnd.n - stochRound(g, o.staff.rnd.n * 0.06 * soft));
+        for (const o of c.offices) {
+          const s = o.staff.rnd;
+          s.n = Math.max(0, s.n - stochRound(g, s.n * 0.06 * soft));
+          s.fresh = Math.min(s.fresh, s.n); // as in a layoff: last quarter's hires can't outnumber who is left
+        }
         effect = 'Some engineers followed, and the roadmap slipped.';
         break;
       case 'CFO':

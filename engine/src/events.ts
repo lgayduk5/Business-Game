@@ -434,6 +434,7 @@ export function applyFx(g: GameState, fx: Fx[], ctx: EventCtx): string[] {
           const s = o.staff[r];
           const n = f[1] < 0 ? -Math.min(s.n, stochRound(g, (s.n * -f[1]) / 100)) : stochRound(g, (s.n * f[1]) / 100);
           s.n += n;
+          s.fresh = Math.min(s.fresh, s.n); // a cut can leave fewer people than last quarter's hires (market.ts counts reps net of them)
           d += n;
         }
         say(d ? `${Math.abs(d)} ${d < 0 ? 'people left' : 'people joined'}${where(g, f[3], ctx)}` : null);
@@ -466,7 +467,8 @@ export function applyFx(g: GameState, fx: Fx[], ctx: EventCtx): string[] {
         break;
       }
       case 'rateUp': { const l = co.loans.find((x) => x.id === ctx.loan); if (l) { l.spread += f[1]; l.fixedRate += f[1]; say(`Loan rate ${sg(f[1], ' pts')}`); } break; }
-      case 'waive': { const l = co.loans.find((x) => x.id === ctx.loan); for (const x of l ? [l] : co.loans) x.waivedUntil = g.turn + 3; say('Covenants waived for three quarters'); break; }
+      // the covenant test skips a loan while waivedUntil >= turn (inclusive), so +2 is this quarter's test and the next two
+      case 'waive': { const l = co.loans.find((x) => x.id === ctx.loan); for (const x of l ? [l] : co.loans) x.waivedUntil = g.turn + 2; say('Covenants waived for three quarters'); break; }
       case 'equity': {
         const pct = f[1] / 100;
         const pre = Math.max(200_000, co.valuation * f[2]);
