@@ -30,12 +30,24 @@ function fakeIndexedDB(fail: () => boolean = () => false) {
     transaction(_store: string, mode: string) {
       const t: Record<string, (() => void) | unknown> = {};
       const staged: (() => void)[] = [];
+      // it commits once no request is left unanswered (a request made in another's success handler keeps it open)
+      let open = 0;
+      let done = false;
+      const settle = () => later(() => {
+        if (open || done) return;
+        done = true;
+        if (mode === 'readwrite' && fail()) return (t.onabort as (() => void) | undefined)?.();
+        for (const c of staged) c();
+        (t.oncomplete as (() => void) | undefined)?.();
+      });
       const req = (result: () => unknown, commit?: () => void) => {
         const r: Record<string, unknown> = {};
+        open++;
         later(() => {
           r.result = result();
           if (commit) staged.push(commit);
           (r.onsuccess as (() => void) | undefined)?.();
+          if (!--open) settle();
         });
         return r;
       };

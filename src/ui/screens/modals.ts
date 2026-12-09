@@ -37,6 +37,7 @@ async function advance(turns: number) {
   ui.g = r.state;
   ui.busy = '';
   for (const h of afterTurn) await h(ui.g, r.starts);
+  if (ui.modal?.kind === 'moved') return render(); // played on in another tab meanwhile: this quarter was not kept
   const st = ui.g.status;
   if (st !== 'playing' && !ui.g.continued) {
     if (!cue(st === 'won' ? 'win' : 'lose')) st === 'won' ? sfx.win() : sfx.lose();
@@ -157,7 +158,7 @@ on('askQuit', () => {
   render();
 });
 on('quit', async () => {
-  await persist.now(); // the last decisions may still be waiting for the autosave, which stops once the game is left
+  await persist.flush(); // a slider moved last may still be waiting for the autosave, which stops once the game is left
   ui.modal = null;
   sfx.page();
   ui.screen = 'title';
