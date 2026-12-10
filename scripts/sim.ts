@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { BOTS, botTurn } from '../engine/src/bots';
 import { fmt } from './fmt-json.mjs';
-import { CITIES, DIFF, FOUNDERS, IND_LIST, INDUSTRIES, SPRINT_OFF, endTurn, founderStake, globalShare, money, newGame, ttm, type Difficulty, type GameState, type IndustryId } from '../engine/src/index';
+import { CITIES, DIFF, DIFFICULTIES, FOUNDERS, IND_LIST, INDUSTRIES, SPRINT_OFF, endTurn, founderStake, globalShare, money, newGame, ttm, type Difficulty, type GameState, type IndustryId } from '../engine/src/index';
 
 interface Job { bot: string; diff: Difficulty; ind: IndustryId; k: number; f: number; turns: number; sprint?: boolean; paired?: boolean }
 interface Result {
@@ -261,6 +261,25 @@ async function main() {
     }
   }
 
+  // difficulty has to mean something in every industry, not just on average: in each industry, honest play may not win
+  // more often on a level than on the easier level before it, by more than sampling noise allows. The noise is two
+  // standard errors of the difference between the two cells' win rates (each with two wins and two losses added, so a
+  // cell at 0% or 100% still counts as uncertain): about 20 points for the full grids' 48 honest games a cell at a 50%
+  // win rate, 15 points at 85%, and about 35 points for sim:ci's 12, which there catches only a level plainly easier
+  // than the one before it. (Two standard errors, not one: a grid makes 21 such comparisons, and a check that fails
+  // by chance in one grid of three would be ignored.)
+  const orderSlack = (a: Result[], b: Result[]) => {
+    const p = (rs: Result[]) => (rs.filter(won).length + 2) / (rs.length + 4);
+    return 2 * Math.sqrt((p(a) * (1 - p(a))) / (a.length + 4) + (p(b) * (1 - p(b))) / (b.length + 4));
+  };
+  const ordered = DIFFS.every((d, i) => i === 0 || DIFFICULTIES.indexOf(d) > DIFFICULTIES.indexOf(DIFFS[i - 1])); // easier to harder, as the grid lists them
+  if (ordered) for (const ind of INDS) for (let i = 1; i < DIFFS.length; i++) {
+    const [easier, harder] = [cell(ind, DIFFS[i - 1]), cell(ind, DIFFS[i])];
+    if (easier.length < 8 || harder.length < 8) continue;
+    const gap = rate(harder, won) - rate(easier, won), tol = orderSlack(easier, harder);
+    if (gap > tol) flags.push(`${ind}: honest strategies win more on ${DIFFS[i]} (${pct(rate(harder, won))}) than on ${DIFFS[i - 1]} (${pct(rate(easier, won))}), more than the ${Math.round(tol * 100)} points sampling noise allows.`);
+  }
+
   // founders: a background changes how you play, not whether you can win (paired games, so this is the founder alone)
   if (PAIRED) {
     const ws = FOUNDERS.map((f) => [f.name, rate(pairedRs.filter((r) => r.founder === f.id), won)] as const).sort((a, b) => a[1] - b[1]);
@@ -296,7 +315,8 @@ async function main() {
     ...rows.map((r) => `| ${r.diff} | ${BOTS[r.bot].name} | ${pct(r.win)} | ${pct(r.bankrupt)} | ${pct(r.otherLoss)} | ${money(r.medVal)} | ${money(r.medStake)} | ${year(r.medTurn)} | ${fmtMap(r.wins)} | ${fmtMap(r.losses)} |`),
   ].join('\n');
 
-  const byInd = INDS.length > 1 ? ['\n## By industry (honest strategies)\n', 'Each difficulty shows the win rate of all honest strategies, then the best one in brackets. The best one must reach the floor for its difficulty: ' + DIFFS.map((d) => `${d} ${pct(CELL_FLOOR[d])}`).join(', ') + '.\n',
+  const byInd = INDS.length > 1 ? ['\n## By industry (honest strategies)\n', 'Each difficulty shows the win rate of all honest strategies, then the best one in brackets. The best one must reach the floor for its difficulty: ' + DIFFS.map((d) => `${d} ${pct(CELL_FLOOR[d])}`).join(', ') + '. '
+      + `In every industry the difficulties must be in order: honest strategies may not win more often on a level than on the easier one before it by more than two standard errors of the difference (about ${Math.round(100 * 2 * Math.sqrt(0.5 / (HONEST.filter((b) => BOT_IDS.includes(b)).length * SEEDS + 4)))} points in this grid at a 50% win rate, less nearer 0% or 100%).\n`,
     `| Industry | Label | ${DIFFS.join(' | ')} | All: win | All: bankrupt | Median peak revenue |`, `| --- | --- | ${DIFFS.map(() => '---').join(' | ')} | --- | --- | --- |`,
     ...INDS.map((ind) => {
       const rs = honestRs.filter((r) => r.ind === ind);
@@ -371,7 +391,7 @@ ${pacing}
 
 ## Red flags
 
-${flags.length ? flags.map((f) => '- ' + f).join('\n') : 'None. No probe strategy beats honest play overall or on any single victory, doing nothing never wins, every victory is a realistic plan on some difficulty, every industry is as hard as its label says, a strong plan wins sometimes in every industry on every difficulty, and difficulty levels are ordered.'}
+${flags.length ? flags.map((f) => '- ' + f).join('\n') : 'None. No probe strategy beats honest play overall or on any single victory, doing nothing never wins, every victory is a realistic plan on some difficulty, every industry is as hard as its label says, a strong plan wins sometimes in every industry on every difficulty, and difficulty levels are ordered, overall and in every industry.'}
 `;
   console.log(report);
   if (WRITE && fullGrid) writeFileSync(new URL(SPRINT ? '../docs/balance-sprint.md' : '../docs/balance.md', import.meta.url), report);
