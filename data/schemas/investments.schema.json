@@ -120,7 +120,8 @@
       "minRev": { "type": "number", "description": "$K annual revenue required" },
       "unique": { "type": "boolean", "description": "One at a time per scope" },
       "lesson": { "type": "string", "description": "" },
-      "moonshot": { "type": "boolean", "description": "Counts toward the innovation victory" }
+      "moonshot": { "type": "boolean", "description": "Counts toward the innovation victory" },
+      "licensable": { "type": "boolean", "description": "A staged project a partner can license (cash now for its risk-adjusted value, upside gone)" }
     },
     "required": ["id", "name", "cat", "scope", "desc", "pitch", "base", "perRev", "capex", "cat2", "ongoing", "ramp", "life", "curve", "fx", "lesson"],
     "additionalProperties": false

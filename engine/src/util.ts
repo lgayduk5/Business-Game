@@ -75,6 +75,8 @@ export function money(x: number, digits = 1): string {
   if (a >= 1e3) return `${s}$${(a / 1e3).toFixed(a >= 1e5 ? 0 : digits)}K`;
   return `${s}$${a.toFixed(0)}`;
 }
+/** A share price: in cents below a dollar (a company that has raised many rounds can have a great many shares). */
+export const sharePrice = (x: number) => (!isFinite(x) ? '—' : x >= 1 ? `$${x.toFixed(2)}` : `${(x * 100).toFixed(x >= 0.1 ? 0 : 1)}¢`);
 export function num(x: number, digits = 0): string {
   if (!isFinite(x)) return '—';
   const a = Math.abs(x);

@@ -49,7 +49,7 @@ export function valuationTip(g: GameState): string {
     ['× interest rates', `${x2(v.rateF ?? 1)} (policy rate ${(v.rate ?? 3).toFixed(2)}%)`],
     ['Operating value', money(v.ops ?? 0), true],
   );
-  if ((v.pipeline ?? 0) > 0) rows.push(['+ R&D pipeline (risk-adjusted)', money(v.pipeline)]);
+  if ((v.pipeline ?? 0) > 0) rows.push(['+ R&D pipeline (spent, marked up at gates passed)', money(v.pipeline)]);
   if ((v.cip ?? 0) > 0) rows.push(['+ New plant not yet in a year of sales, at cost', money(v.cip)]);
   if ((v.bought ?? 0) > 0) rows.push(['+ Businesses bought, not yet in a year of sales, at the price paid', money(v.bought)]);
   if ((v.ev ?? 0) > (v.ops ?? 0) + (v.pipeline ?? 0) + (v.cip ?? 0) + (v.bought ?? 0) + 1) rows.push(['Floor: promise or asset value', money(v.ev)]);
@@ -61,7 +61,7 @@ export function valuationTip(g: GameState): string {
   rows.push([c.cap.isPublic ? 'Market capitalisation' : 'Equity value', money(c.valuation), true]);
   return $(c.valuation, c.cap.isPublic ? 'Market capitalisation' : 'Company valuation',
     c.cap.isPublic ? 'Share price × shares outstanding: the market’s value of the business, plus cash, less debt. The market pays for growth and margins, and punishes missed expectations.' : 'What investors would pay for all the shares today. Fast growers are priced on revenue; as growth slows, on profits. Higher interest rates lower every multiple.',
-    rows, ['valuation', 'multiple', 'ebitda']);
+    rows, ['valuation', 'multiple', 'ebitda', ...((v.pipeline ?? 0) > 0 ? ['pipeline'] : [])]);
 }
 
 export function stakeTip(g: GameState): string {

@@ -2,7 +2,8 @@
 import * as B from './books';
 import { CITY, INDUSTRIES, INV, INVESTMENTS } from './content';
 import { applyFx, queueEvent } from './events';
-import { curveMult, fxLines, news } from './mods';
+import { DONE_CARRY_Q, GATE_PREMIUM, LICENSE_SHARE, PRIVATE_DISCOUNT, projectValue } from './finance';
+import { curveMult, fxLines, news, stageQ } from './mods';
 import { execBonus } from './people';
 import { FLAGS } from './flagData';
 import type { ActionResult, ActiveInvestment, GameState, IndustryId, InvestmentDef, RegionId } from './types';
@@ -19,8 +20,6 @@ function revBasis(g: GameState, def: InvestmentDef, scope?: string): number {
   const offs = def.scope === 'office' ? c.offices.filter((o) => o.id === scope) : def.scope === 'region' ? c.offices.filter((o) => CITY[o.city].region === scope) : c.offices;
   return offs.reduce((s, o) => s + (o.last?.revenue ?? 0), 0) * 4;
 }
-/** How many quarters a stage of a staged project takes. A Sprint compresses development to half (at the same total cost). */
-export const stageQ = (g: GameState, st: { q: number }) => (g.rules?.sprint ? Math.max(1, Math.ceil(st.q / 2)) : st.q);
 
 export function invCost(g: GameState, def: InvestmentDef, scope?: string): number {
   return Math.max(def.base * 1000 * g.macro.cpi, def.perRev * revBasis(g, def, scope));
@@ -99,7 +98,8 @@ export function cancelInvestment(g: GameState, uid: number): ActionResult {
   const ended = over(g);
   if (ended) return ended;
   const def = INV[inv.def];
-  let msg = `${def.name} stopped.`;
+  const worth = projectValue(g, inv).value;
+  let msg = `${def.name} stopped.${worth > 0 ? ` Investors valued it at ${money(worth)}; that goes with it.` : ''}`;
   if (isSecurity(def) && inv.bookValue > 0) {
     const proceeds = inv.bookValue * (def.id === 'treasury' ? 0.99 : 0.6);
     B.sellSecurities(c, inv.bookValue, proceeds);
@@ -131,15 +131,16 @@ export function diligence(g: GameState, defId: string, scope?: string): ActionRe
   return { ok: true, msg: def.truth ? 'The report is back — and it is not what the pitch said.' : 'The report is back: the pitch was honest. The risks are the ones you were told about.' };
 }
 
-/** License out a staged project in progress: cash now, upside gone. */
+/**
+ * License out a project in development (a drug: content marks what can be licensed): cash now, the upside gone. A partner
+ * pays LICENSE_SHARE of its risk-adjusted value and takes over the remaining stages, so before the first gate that is a
+ * little under what was spent, and more after each gate passed. It used to pay chance × 14 × the sizing cost after one
+ * funded quarter, about 25 times what that quarter cost: starting drugs and licensing them the next quarter printed money.
+ */
 export function licenseValue(g: GameState, inv: ActiveInvestment): number {
   const def = INV[inv.def];
-  // nothing to license until the first quarter has been funded: starting a project costs nothing up front, so
-  // licensing it in the same quarter was free money, repeatable without limit
-  if (!def.stages || inv.state !== 'ramp' || inv.start >= g.turn) return 0;
-  let p = 1;
-  for (let i = inv.stage; i < def.stages.length; i++) p *= def.stages[i].p;
-  return p * inv.upfront * 14 * g.macro.sentiment;
+  if (!def?.licensable || inv.state !== 'ramp') return 0;
+  return LICENSE_SHARE * projectValue(g, inv).value;
 }
 export function licenseOut(g: GameState, uid: number): ActionResult {
   const inv = g.company.investments.find((i) => i.uid === uid);
@@ -150,8 +151,9 @@ export function licenseOut(g: GameState, uid: number): ActionResult {
   if (v <= 0) return { ok: false, msg: 'Nothing to license.' };
   B.windfall(g.company, v);
   inv.state = 'done';
+  inv.licensed = true;
   news(g, `${g.company.name} licensed out ${INV[inv.def].name} for ${money(v)}.`, 'good');
-  return { ok: true, msg: `Licensed for ${money(v)}. A bigger partner carries the risk — and keeps the upside.` };
+  return { ok: true, msg: `Licensed for ${money(v)}. A bigger partner pays for the remaining stages and carries the risk — and keeps the upside.` };
 }
 
 /** Quarterly step. Returns spend routed through payables (for the working-capital calculation). */
@@ -176,22 +178,27 @@ export function stepInvestments(g: GameState): number {
         g.counters.invested = (g.counters.invested ?? 0) + cost;
         if (--inv.stageLeft <= 0) {
           const p = clamp(st.p * (1 + execBonus(c, 'CTO') * 0.15), 0, 0.97);
+          // luck is the gate's outcome against its odds, in value: what the project is worth if it passes, against
+          // what that was expected to be worth (in the valuation's terms: a private company's carries its discount)
+          const was = projectValue(g, inv);
+          const ifPassed = (was.spent + (was.risked * (GATE_PREMIUM / st.p) - was.spent) * g.macro.sentiment) * (c.cap.isPublic ? 1 : PRIVATE_DISCOUNT);
           if (chance(g, p)) {
-            g.attribution.luck += (1 - p) * cost * stageQ(g, st);
+            g.attribution.luck += (1 - p) * ifPassed;
+            g.counters.gatePassed = g.turn;
             if (inv.stage + 1 < def.stages.length) {
               inv.stage++;
               inv.stageLeft = stageQ(g, def.stages[inv.stage]);
-              news(g, `${def.name}: ${st.name} succeeded. Next: ${def.stages[inv.stage].name}.`, 'good');
+              news(g, `${def.name}: ${st.name} succeeded. Next: ${def.stages[inv.stage].name}. Investors now value it at ${money(projectValue(g, inv).value)} (was ${money(was.value)}).`, 'good');
             } else {
               inv.state = 'active';
               inv.age = 0;
               if (def.moonshot) c.moonshots++;
-              news(g, `${def.name} is complete. The payoff starts now.`, 'good');
+              news(g, `${def.name} is complete. The payoff starts now; its ${money(projectValue(g, inv).value)} of value passes into the business over ${DONE_CARRY_Q / 4} years.`, 'good');
             }
           } else {
-            g.attribution.luck -= p * cost * stageQ(g, st);
+            g.attribution.luck -= p * ifPassed;
             inv.state = 'failed';
-            news(g, `${def.name} failed at ${st.name}. Everything spent on it is gone.`, 'bad');
+            news(g, `${def.name} failed at ${st.name}. Everything spent on it is gone, and so is the ${money(was.value)} investors valued it at.`, 'bad');
           }
         }
       } else if (--inv.stageLeft <= 0) {

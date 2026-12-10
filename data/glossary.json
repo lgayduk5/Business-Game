@@ -330,6 +330,18 @@
     "why": "Staging investments buys options: small bets first, bigger ones only after uncertainty is resolved."
   },
   {
+    "id": "pipeline",
+    "term": "R&D pipeline",
+    "def": "Projects paid for in stages, each with a gate that can fail: drug candidates, a new platform, a moonshot. Each counts in the valuation at what has been spent on it. Passing a gate marks the whole project up by 1.35 ÷ the chance of passing (the mark-up moves with market sentiment); failing one writes it off. A finished project’s value passes into the business over two years.",
+    "why": "Starting a project adds nothing to what investors will pay; results do, and the least likely gates are worth the most. Investors come back the quarter after a gate is passed, and back a proven pipeline with bigger rounds."
+  },
+  {
+    "id": "licensing",
+    "term": "Licensing out",
+    "def": "Handing a drug candidate to a bigger partner, who pays 90% of what investors value it at today and takes over the remaining stages, their cost and their risk.",
+    "why": "Certain cash now against the upside later. Before the first gate it returns a little less than was spent; each gate passed makes it worth more."
+  },
+  {
     "id": "dueDiligence",
     "term": "Due diligence",
     "def": "Investigating an investment or acquisition before committing to it.",

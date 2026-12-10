@@ -230,6 +230,7 @@ export interface InvestmentDef {
   unique?: boolean; // only one at a time per scope
   lesson: string;
   moonshot?: boolean;
+  licensable?: boolean; // a staged project a partner will take on (licenseOut): drugs
 }
 
 export interface ScenarioDef {
@@ -702,6 +703,7 @@ export interface ActiveInvestment {
   diligenced: boolean;
   bookValue: number; // capitalised amount still on the balance sheet
   label?: string;
+  licensed?: boolean; // ended by licensing it to a partner (licenseOut)
 }
 
 export interface Company {

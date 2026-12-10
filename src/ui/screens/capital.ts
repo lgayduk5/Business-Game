@@ -1,7 +1,7 @@
 // Capital: debt, covenants, equity rounds, IPO, dividends and buybacks.
 import {
   DIV_CUT_AT, FACTOR_FEE, FACTOR_SHARE, buyBack, covenantStatus, dividendRoom, drawRevolver, followOn, founderReceived, founderStake, ipoChecklist, loanRate, money, pct, raiseEquity, repayLoan,
-  setAutoRevolver, setDividend, setFactoring, startIPO, takeLoan, ttm, turnLabel, type GameState,
+  setAutoRevolver, setDividend, setFactoring, sharePrice, startIPO, takeLoan, ttm, turnLabel, type GameState,
 } from '@engine';
 import { $, N, esc, explain, seg, slider, tip, x2, type Row } from '../kit';
 import { act, on, render, ui } from '../store';
@@ -72,7 +72,7 @@ function capital(g: GameState): string {
   const eo = g.equityOffer;
   const epct = Number(ui.sub.eqPct ?? 0.15);
   const equity = c.cap.isPublic
-    ? `<p>Listed since ${turnLabel(c.cap.ipoTurn)}. Share price ${N('$' + c.cap.price.toFixed(2), 'Share price', 'The market’s value of the business (its fair value times the market’s premium or discount), plus cash, less debt, per share. Beat expectations and the premium grows; miss and it shrinks. A steady dividend that profits cover raises the level the premium settles at; a cut knocks it down.', [['Premium on the business', x2(c.cap.premium)], ...((c.valParts.divSupport ?? 0) > 0 ? [['Dividend support in it', '+' + pct(c.valParts.divSupport, 1)] as Row] : []), ['Expected earnings per share', '$' + c.cap.expectedEps.toFixed(3)]], ['valuation', 'dividend'])}.</p>
+    ? `<p>Listed since ${turnLabel(c.cap.ipoTurn)}. Share price ${N(sharePrice(c.cap.price), 'Share price', 'The market’s value of the business (its fair value times the market’s premium or discount), plus cash, less debt, per share. Beat expectations and the premium grows; miss and it shrinks. A steady dividend that profits cover raises the level the premium settles at; a cut knocks it down.', [['Premium on the business', x2(c.cap.premium)], ...((c.valParts.divSupport ?? 0) > 0 ? [['Dividend support in it', '+' + pct(c.valParts.divSupport, 1)] as Row] : []), ['Expected earnings per share', '$' + c.cap.expectedEps.toFixed(3)]], ['valuation', 'dividend'])}.</p>
        <div class="row"><button class="btn" data-a="followOn">Sell 10% new shares</button><button class="btn" data-a="buyback">Buy back shares with 20% of cash</button></div>`
     : c.cap.ipoStage > 0 ? `<div class="note good"><b>IPO in progress.</b><p>${c.cap.ipoStage === 1 ? 'Filed. Roadshow next quarter.' : 'Roadshow under way. Shares price next quarter if the window stays open.'}</p></div>`
     : eo ? `<div class="note good"><b>${esc(eo.investor)} wants in: ${esc(eo.round)}.</b><p>${esc(eo.note)}</p></div>
@@ -80,7 +80,7 @@ function capital(g: GameState): string {
         ${slider({ label: 'Stake to sell', act: 'eqPct', min: 0.05, max: eo.maxPct, step: 0.01, value: Math.min(epct, eo.maxPct), fmt: 'pct' })}
         <p>Sell ${pct(Math.min(epct, eo.maxPct))} for <b class="serif">${money(((eo.pre * Math.min(epct, eo.maxPct)) / (1 - Math.min(epct, eo.maxPct))) * 0.96)}</b> after fees. Your stake goes from ${pct(founderStake(c), 1)} to <b class="serif">${pct(founderStake(c) * (1 - Math.min(epct, eo.maxPct)), 1)}</b>.</p>
         <button class="btn primary" data-a="raise" data-pct="${Math.min(epct, eo.maxPct)}">Take the money</button>`
-    : `<p class="muted">No investors at the table this quarter. They come when you are growing, when markets are confident, and not too soon after your last round.</p>`;
+    : `<p class="muted">No investors at the table this quarter. They come when you are growing or have a pipeline with results, when markets are confident, and not too soon after your last round (unless a project has just passed a stage gate).</p>`;
 
   const ipo = !c.cap.isPublic && c.cap.ipoStage === 0 ? (() => {
     const ck = ipoChecklist(g);
