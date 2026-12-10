@@ -23,7 +23,7 @@
       "wq": { "type": "number", "description": "Weight of quality in customer choice" },
       "wb": { "type": "number", "description": "Weight of brand" },
       "stick": { "type": "number", "description": "Share of the gap to target share closed each quarter", "minimum": 0, "maximum": 1 },
-      "fringe": { "type": "number", "description": "Strength of unnamed local incumbents" },
+      "fringe": { "type": "number", "description": "Strength of unnamed local incumbents (with a footprint: the pull of one independent store)" },
       "organic": { "type": "number", "description": "Demand pull from simply being present" },
       "wages": {
         "type": "object",
@@ -91,6 +91,7 @@
       },
       "grid": { "type": "boolean", "description": "Output is sold into a wholesale market: a working plant sells most of what it makes at the going price" },
       "rankByGrowth": { "type": "boolean", "description": "The end-of-game grade ranks companies by how much they grew, not by size" },
+      "footprint": { "type": "number", "exclusiveMinimum": 0, "description": "Customers come to the location: units a standard store sells in a quarter. Pull counts once per store's worth of floor space, and the independents fill the market with stores of their own" },
       "productChurn": { "type": "number", "minimum": 0, "maximum": 0.3, "description": "Share of customers lost each quarter, at most, by an office whose product trails the best in its market" }
     },
     "required": [

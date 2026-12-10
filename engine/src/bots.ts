@@ -117,8 +117,10 @@ function staff(g: GameState, o: Office, p: BotParams) {
   if (o.staff.rnd.n > rdWant + 2 && w < 1) A.fire(g, o.id, 'rnd', o.staff.rnd.n - rdWant - 1);
   A.setReqs(g, o.id, 'admin', Math.max(0, hint.admin - o.staff.admin.n));
   // plant: build when the plant is the limit and customers want more
-  // (a grid sells whatever a full plant makes, so there a full plant is the signal on its own)
-  if (isCapital(o.ind) && l && l.bind === 'facility' && (l.target > o.share * 1.05 || (def.grid && l.util > 0.9)) && o.building.length === 0) {
+  // (a grid sells whatever a full plant makes, and new floor space brings its own customers where they come to the
+  // location, so there a full plant is the signal on its own)
+  const full = l && ((l.bind === 'facility' && (l.target > o.share * 1.05 || (def.grid && l.util > 0.9))) || (def.footprint && l.util > 0.95));
+  if (isCapital(o.ind) && full && o.building.length === 0) {
     const units = Math.max(10, Math.round(o.cap * 0.3));
     const cost = A.expandCost(g, o, units);
     const own = A.expandFunding(g, o, units, true).own;

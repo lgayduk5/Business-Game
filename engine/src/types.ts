@@ -59,6 +59,8 @@ export interface IndustryDef {
   rankByGrowth?: boolean;
   /** share of customers lost each quarter, at most, by an office whose product trails the best in its market (software) */
   productChurn?: number;
+  /** customers come to the location: units a standard store sells in a quarter, the unit pull is counted in (retail) */
+  footprint?: number;
   marketBase: number; // units ($K of sales at reference price) per quarter in a reference city
   trend: number; // annual real growth of the market
   cyc: number; // sensitivity to the business cycle
@@ -67,7 +69,7 @@ export interface IndustryDef {
   wq: number; // weight of quality in customer choice
   wb: number; // weight of brand
   stick: number; // share of the gap to target closed each quarter (low = sticky customers)
-  fringe: number; // strength of local incumbents, in "average competitor" units
+  fringe: number; // strength of local incumbents, in "average competitor" units (with a footprint: an independent store's pull)
   organic: number; // demand you get just by being present
   wages: Record<Role, number>; // $K per quarter at wage index 1
   opsOut: number; // units one operations employee delivers per quarter
@@ -450,8 +452,12 @@ export interface AttractBreakdown {
   p: number;
   pres: number;
   mods: number;
+  /** floor space in standard stores, where customers come to the location (retail); 1 elsewhere */
+  stores: number;
   A: number;
   total: number; // sum of all competitors + fringe
+  /** the local independents' part of total */
+  locals: number;
   effort: number;
   need: number;
 }

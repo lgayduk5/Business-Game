@@ -44,7 +44,7 @@ function officeView(g: GameState): string {
 
   const quarter = l ? `<div class="sheet"><h2>Last quarter</h2><div class="kv">
       <div>Revenue</div><div>${$(l.revenue, 'Office revenue', 'Units sold × price per unit.', [['Units sold', Math.round(l.sold).toLocaleString()], ['Price per unit', money(l.price)], ['Market size (units)', Math.round(l.market).toLocaleString()]])}</div>
-      <div>Market share</div><div>${shareTip(o)}</div>
+      <div>Market share</div><div>${shareTip(g, o)}</div>
       <div>Capacity used</div><div>${capacityTip(g, o)}</div>
       <div>Quality</div><div>${qualityTip(g, o)}</div>
       <div>Unit cost <span class="sub">vs price ${money(l.price)}</span></div><div>${$(l.unitCost, 'Unit cost', 'Materials, operations payroll and facility cost per unit sold. The gap to price is your gross margin per unit; idle capacity raises it because payroll is paid whether or not there is work.', [['Variable cost per unit', money(unitVarCost(g, o))], ['Gross margin per unit', money(l.price - l.unitCost)]], ['grossMargin', 'fixedCosts'])}</div>
