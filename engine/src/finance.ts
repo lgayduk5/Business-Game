@@ -5,7 +5,7 @@ import { invSum, news, stageQ, tempMod } from './mods';
 import { DIFF, SPRINT_BARS } from './difficulty';
 import { companyHeadcount, exec, execBonus } from './people';
 import type { ActionResult, ActiveInvestment, CapTable, Company, GameState, IndustryId, Loan, LoanOffer, NewPlant, Office, Rival } from './types';
-import { clamp, money, nextUid, normal, pick, randRange } from './util';
+import { clamp, money, nextUid, normal, pick, randRange, sharePrice } from './util';
 
 const RATINGS: [number, string, number, number][] = [
   // min score, label, spread (pts), max leverage a lender will underwrite
@@ -649,7 +649,7 @@ export function stepIPO(g: GameState) {
   cap.expectedEps = last ? last.ni / cap.shares : 0;
   c.valuation = cap.price * cap.shares;
   g.counters.equityRaised = (g.counters.equityRaised ?? 0) + gross;
-  news(g, `${c.name} is now a public company. Shares priced at $${price.toFixed(2)} and closed the first day at $${cap.price.toFixed(2)} (${pop >= 0 ? '+' : '−'}${Math.abs(pop * 100).toFixed(0)}%). ${money(gross * 0.93)} raised after fees.`, 'good');
+  news(g, `${c.name} is now a public company. Shares priced at ${sharePrice(price)} and closed the first day at ${sharePrice(cap.price)} (${pop >= 0 ? '+' : '−'}${Math.abs(pop * 100).toFixed(0)}%). ${money(gross * 0.93)} raised after fees.`, 'good');
 }
 
 export function followOn(g: GameState, pct: number): ActionResult {

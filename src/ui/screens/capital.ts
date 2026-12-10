@@ -1,6 +1,6 @@
 // Capital: debt, covenants, equity rounds, IPO, dividends and buybacks.
 import {
-  FACTOR_FEE, FACTOR_SHARE, buyBack, covenantStatus, drawRevolver, followOn, founderStake, ipoChecklist, loanRate, money, pct, raiseEquity, repayLoan, setAutoRevolver, setDividend, setFactoring,
+  FACTOR_FEE, FACTOR_SHARE, buyBack, covenantStatus, drawRevolver, followOn, founderStake, ipoChecklist, loanRate, money, pct, raiseEquity, repayLoan, setAutoRevolver, setDividend, setFactoring, sharePrice,
   startIPO, takeLoan, ttm, turnLabel, type GameState,
 } from '@engine';
 import { $, N, esc, explain, seg, slider, tip, x2, type Row } from '../kit';
@@ -50,7 +50,7 @@ function capital(g: GameState): string {
   const eo = g.equityOffer;
   const epct = Number(ui.sub.eqPct ?? 0.15);
   const equity = c.cap.isPublic
-    ? `<p>Listed since ${turnLabel(c.cap.ipoTurn)}. Share price ${N('$' + c.cap.price.toFixed(2), 'Share price', 'Fair value per share times the market’s premium or discount. Beat expectations and the premium grows; miss and it shrinks.', [['Premium to fair value', x2(c.cap.premium)], ['Expected earnings per share', '$' + c.cap.expectedEps.toFixed(3)]], ['valuation'])}.</p>
+    ? `<p>Listed since ${turnLabel(c.cap.ipoTurn)}. Share price ${N(sharePrice(c.cap.price), 'Share price', 'Fair value per share times the market’s premium or discount. Beat expectations and the premium grows; miss and it shrinks.', [['Premium to fair value', x2(c.cap.premium)], ['Expected earnings per share', '$' + c.cap.expectedEps.toFixed(3)]], ['valuation'])}.</p>
        <div class="row"><button class="btn" data-a="followOn">Sell 10% new shares</button><button class="btn" data-a="buyback">Buy back shares with 20% of cash</button></div>`
     : c.cap.ipoStage > 0 ? `<div class="note good"><b>IPO in progress.</b><p>${c.cap.ipoStage === 1 ? 'Filed. Roadshow next quarter.' : 'Roadshow under way. Shares price next quarter if the window stays open.'}</p></div>`
     : eo ? `<div class="note good"><b>${esc(eo.investor)} wants in: ${esc(eo.round)}.</b><p>${esc(eo.note)}</p></div>

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { BOTS, botTurn } from '../engine/src/bots';
 import {
   CITIES, DONE_CARRY_Q, GATE_PREMIUM, INV, LICENSE_SHARE, TERM, cancelInvestment, endTurn, gameGrade, licenseOut, licenseValue, newGame, pipelineValue,
-  projectValue, refreshEquityOffer, revalue, startInvestment, startScenario, type ActiveInvestment, type GameState,
+  projectValue, refreshEquityOffer, revalue, sharePrice, startInvestment, startScenario, type ActiveInvestment, type GameState,
 } from '../engine/src/index';
 import { opts, play } from './helpers';
 
@@ -244,5 +244,14 @@ describe('fix: the glossary says what the engine does', () => {
     expect(TERM.pipeline.def).toContain(`${GATE_PREMIUM} ÷ the chance of passing`);
     expect(TERM.pipeline.def).toContain(DONE_CARRY_Q === 8 ? 'two years' : '?');
     expect(TERM.licensing.def).toContain(`${Math.round(LICENSE_SHARE * 100)}%`);
+  });
+});
+
+describe('fix: a share price under a dollar reads in cents', () => {
+  // a drug company that has raised many rounds against an honestly valued pipeline can list at a few cents a share
+  it('formats', () => {
+    expect(sharePrice(12.3)).toBe('$12.30');
+    expect(sharePrice(0.45)).toBe('45¢');
+    expect(sharePrice(0.0512)).toBe('5.1¢');
   });
 });
