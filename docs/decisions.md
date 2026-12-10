@@ -516,3 +516,52 @@ decision by reloading, and options that only cost. These are the design choices 
     years compared include them (the largest swing is now −0.08 to −0.27 of the price). Buying a rival's office into a
     plant an infrastructure fund part-owns now makes the fund pay its share of that office's part of the price, split by
     sales, as acquisitions and expansions already did; before, the fund's stake grew for nothing.
+108. **Difficulty must be ordered in every industry, not only overall.** The harness checked the order of the four
+    levels across all industries, so a cell such as Sprint biotech (Easy 44%, Normal 50%) passed unnoticed. Now honest
+    play may not win more on a level than on the easier one before it by more than two standard errors of the
+    difference, with two wins and two losses added to each cell so an empty cell still works: about 20 points in the
+    full grids (48 honest games a cell, at 50%), 15 near 85%, about 35 in `sim:ci`'s small cells. Two standard errors,
+    not one, because a grid makes 21 such comparisons, and a check that failed by chance in one grid of three would soon
+    be ignored.
+109. **Retail customers come to the store.** Retail pull now counts once per standard store of floor space (400 units
+    a quarter, `footprint`), for rivals too, and the local independents fill each market with stores of their own,
+    each pulling 0.085 (`fringe` is now one independent store's pull). The fringe was one number per city whatever its
+    size (30 since decision 99), so a big-city store had three to six times the customers it could serve at any price
+    up to the bots' +20%: retail margins reached 40% by the end of a game (the data's mature margin is 12%), and rivals,
+    where the difficulty levels act, pulled 0.3–0.8 against the independents' 33, so the levels hardly mattered. A store
+    now sells about its floor space's worth when it pulls as well as an independent at its price, more only when it is
+    better run, better known or cheaper, and rival chains that pull better expand. Honest retail went from 96/96/92/83%
+    (Easy to Brutal; 92% overall, 1% bankrupt, median end margin 27%) to 88/88/77/33% (71%, 13% bankrupt, 17%); Sprint
+    from 73% to 70%. Bots add space when a store is full, as they did for grid plants. A fringe of 4–15, dearer goods,
+    fewer units per worker, higher elasticity and dearer rent were measured: none put the levels in order without
+    making all of them harder. The staffing hint (decision 106) is untouched.
+110. **The bots commercialise an approved drug.** Their staffing rules built plant and hired sales only where an office
+    paid its way, which a biotech office never does before approval, so every approved drug sold from the starting
+    plant with no medical sales. With a drug on the market, bots now build plant toward what customers would buy (at
+    most doubling it a quarter, keeping a year of costs in hand, borrowing against plant only with positive EBITDA),
+    then hire medical reps while the plant has room. Sprint biotech went from 3% to 21%, the full game from 64% to 73%.
+111. **A rival's owners are diluted by its rounds, as the founder is.** The grade compares the founder's growth with the
+    typical rival owner's, but measured a rival on the whole company, so new investors' money counted as its owners'
+    growth. Rival raises and listings now shrink a held share, and payouts count the same way. The Sprint rule that
+    caps a grade whose stake has not grown stays: dilution at a fair price costs the founder nothing, money spent that
+    does not come back as value does, and that is what the stake test measures.
+112. **The supply policy scales supply shocks.** The Regions screen promised that lean supply makes "every disruption
+    hit harder" and resilient supply lets disruptions "mostly pass you by", while the engine changed only input cost,
+    quality and ESG. Now the supply shocks second sources soften (a supplier failing or squeezing prices, a breakdown,
+    a global shortage, a contaminated contract manufacturer) are scaled by the policy where the card lands: resilient
+    ×0.5, lean ×1.5 (`SUPPLY_SHOCK`), stacking with the flag (decision 105). A card about no one place uses every
+    region's policy, weighted by revenue. The card says which policy did what, and the bots' valuation of options sees
+    it. The bots keep the balanced policy, so the grids are unchanged.
+113. **A biotech starts with two scientists and $5.0M (was six and $3.5M).** Scientists do not move trial odds; six cost
+    about $350K a quarter, most of the burn before any approval, and with honest pipeline values (decision 101) Sprint
+    founders ended with 1–10% of a company worth less than the money raised. Sprint biotech went from 24% to 40%
+    (Easy to Brutal 48/44/38/31%), the full game from 76% to 77% with bankruptcies from 15% to 11%. Three candidates at
+    once (the full game rose to 88–89%, above the Tough band and flat across levels), a lower Sprint stake floor
+    (21% → 23%), raising only what is needed and licensing when cash runs low (bankruptcies 24–30%) were measured and
+    not taken. Sprint biotech sits close to its floor, so later engine changes should watch it. The credit rating's
+    lowest row (CCC) now applies to any score: dozens of breached plant loans once took a score below it and crashed
+    the turn.
+114. **Good company needs reputation 80 (was 85, decision 36).** It had been reached mostly by retail chains spending
+    40% margins on reputation programmes; with retail's margins thin again, the best honest strategy reached it in 8%
+    of its games, under the harness's 10%. At 80 (ESG 80, the revenue bar and two profitable years as before) the best
+    is 15% (Steady on Normal), and overall win rates move by about a point.

@@ -2,7 +2,7 @@
 
 ## After the December review
 
-Fixes for the high and medium items in [REVIEW_2026-12.md](REVIEW_2026-12.md); design choices in decisions 101–107.
+Fixes for the high and medium items in [REVIEW_2026-12.md](REVIEW_2026-12.md); design choices in decisions 101–114.
 
 **Gameplay**
 - **Staged R&D is valued from what was spent and the gates passed.** A platform, moonshot or drug counted in the
@@ -40,6 +40,22 @@ Fixes for the high and medium items in [REVIEW_2026-12.md](REVIEW_2026-12.md); d
 - **The staffing hint plans for a settled team.** It no longer asks for a third more operators after a hiring wave: it
   divides out the new-hire ramp and setbacks that will be over, and the office screen shows the sum.
 
+**Balance**
+- **Retail customers come to the store.** A store's pull now counts by its floor space, and the local independents fill
+  each market with stores of their own. Big-city stores no longer have a queue at any price, retail margins are thin
+  again (median at the end of a game 27% → 17%), and rival chains matter, so the difficulty levels mean something:
+  honest strategies win 88/88/77/33% from Easy to Brutal (was 96/96/92/83%). The market-share tooltip shows the stores
+  and the independents.
+- **Biotech starts leaner and better funded** (two scientists and $5.0M, was six and $3.5M), and the bots build plant and
+  hire medical reps for an approved drug. Sprint biotech is winnable again (40%, about 3% once the pipeline could no
+  longer be valued from nothing); the full game wins 77% with fewer bankruptcies (11%).
+- **The supply policy does what the Regions screen says:** a resilient region absorbs half of a supply shock, a lean one
+  takes half as much again, and the card says which policy did what.
+- **Rivals' owners are diluted by their companies' rounds,** as the founder is, when the grade compares you with them.
+- **Good company needs reputation 80** (was 85).
+- **The balance harness requires difficulty to be ordered in every industry** (within two standard errors), in the full
+  and Sprint reports and in CI. Both reports are regenerated, with no red flags.
+
 **Saving**
 - **Decisions are saved as you make them.** Answering a card, or any action that rolls the dice (poaching, suing,
   bids…), is saved before its outcome shows, so reloading the page (F5 or pull-to-refresh) can no longer bring a card
@@ -63,6 +79,7 @@ Fixes for the high and medium items in [REVIEW_2026-12.md](REVIEW_2026-12.md); d
 - **Financed openings and builds count the 1% loan fee** in what you must put in yourself, and the buttons say so: a
   player with exactly the amount shown was refused, or went short, at the close.
 - **Share prices under a dollar are shown in cents.**
+- **A turn could crash** when dozens of breached plant loans pushed the credit score below the rating table.
 
 **Checks**
 - CI runs the quick invariant playtest (about a minute) after the unit tests.
