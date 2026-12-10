@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { BOTS, botTurn } from '../engine/src/bots';
 import {
   CITIES, CITY, EVENT, INDUSTRIES, SUPPLY_SHOCK, endTurn, finalGrade, fringePull, market, newGame, noteRivalDilution, noteRivalPayout,
-  optionEV, queueEvent, resolveEvent, rivalHeld, rivalOwnersPaid, rivalPaid, setFlag, startInvestment, storesOf, supplyExposure,
+  optionEV, queueEvent, resolveEvent, rivalHeld, scoreCredit, rivalOwnersPaid, rivalPaid, setFlag, startInvestment, storesOf, supplyExposure,
   type GameState, type IndustryId, type Office, type SupplyMode,
 } from '../engine/src/index';
 import { opts, play } from './helpers';
@@ -101,6 +101,22 @@ describe('bots commercialise an approved drug', () => {
     o.last = { ...o.last!, bind: 'demand', util: 0.6, target: (3 * o.cap) / o.last!.market };
     return { g, o };
   }
+
+  it('borrows against the plant only once the business earns its interest', () => {
+    const { g, o } = approved(true);
+    expect(g.company.quarters.reduce((s, q) => s + q.ebitda, 0)).toBeLessThan(0);
+    const loans = g.company.loans.length;
+    botTurn(g, BOTS.steady);
+    expect(o.building.length).toBeGreaterThan(0);
+    expect(g.company.loans.filter((l) => l.kind === 'equipment' || l.kind === 'project').length).toBe(loans);
+  });
+
+  it('a company with dozens of breached covenants is rated CCC, not left without a rating', () => {
+    // many small plant loans breaching every quarter once took the score below the table and crashed the turn
+    const c = scoreCredit({ rev: 1e6, ebitda: -5e6, interest: 1e6, debt: 50e6, cash: 0, breaches: 400, cfo: 0 });
+    expect(c.score).toBeLessThan(-999);
+    expect(c.rating).toBe('CCC');
+  });
 
   it('builds plant toward what customers would take, and only with a drug on the market', () => {
     for (const drug of [false, true]) {

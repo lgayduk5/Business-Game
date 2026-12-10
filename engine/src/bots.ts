@@ -291,7 +291,8 @@ function diplomacy(g: GameState, p: BotParams) {
  * only where the office pays its way, and a biotech office never does while its scientists are on its books, so the
  * bots left every approved drug with the starting plant and no medical sales: it earned almost nothing. With a drug on
  * the market, build the plant toward what customers would buy (at most doubling it a quarter, part-financed against
- * the plant, keeping a year of costs in hand for the trials), then hire reps while the plant has room for more.
+ * the plant once the business is profitable, keeping a year of costs in hand for the trials), then hire reps while
+ * the plant has room for more.
  */
 function commercialise(g: GameState, p: BotParams) {
   const c = g.company;
@@ -302,7 +303,8 @@ function commercialise(g: GameState, p: BotParams) {
     const plant = o.cap + o.building.reduce((s, b) => s + b.units, 0);
     const wanted = l.target * l.market; // what customers would take at today's price, units a quarter
     if (wanted > plant * 1.05) {
-      const financed = c.negCashTurns === 0;
+      // lenders' covenants test cash flow: borrow against the plant only once the business earns its interest
+      const financed = c.negCashTurns === 0 && B.ttm(c, (q) => q.ebitda) > 0;
       const perUnit = A.expandFunding(g, o, 100, financed).own / 100;
       const units = Math.floor(Math.min(wanted * 1.1 - plant, Math.max(plant, 100), (c.books.cash - quarterlyCosts(g) * 4) / perUnit));
       if (units >= 10) A.expandCapacity(g, o.id, units, financed);

@@ -358,7 +358,7 @@
     "titanScale": 0.08,
     "local": 0.3,
     "techW": 0.8,
-    "start": { "cash": 3500, "ops": 1, "sales": 0, "rnd": 6, "admin": 1, "cap": 160, "debt": 0 },
+    "start": { "cash": 5000, "ops": 1, "sales": 0, "rnd": 2, "admin": 1, "cap": 160, "debt": 0 },
     "roles": { "ops": "Production", "sales": "Medical sales", "rnd": "Scientists", "admin": "Management" }
   }
 ]
