@@ -3,7 +3,7 @@ import * as B from './books';
 import { INDUSTRIES } from './content';
 import { enterpriseValue, founderStake, rivalEV } from './finance';
 import { DIFF, SPRINT_BARS, SPRINT_OFF } from './difficulty';
-import { companyPaid, founderReceived, rivalPaid } from './dividends';
+import { companyPaid, founderReceived, rivalHeld, rivalOwnersPaid, rivalPaid } from './dividends';
 import { namedShares } from './market';
 import { news } from './mods';
 import { checkScenario } from './scenarios';
@@ -200,11 +200,12 @@ export function finalGrade(g: GameState): FinalGrade {
   // judged against the industry: how the rivals' owners did over the same years, counting the surplus cash their
   // boards paid out as the founder's dividends are counted. A rival that went bankrupt counts as wiped out; one that
   // was bought out counts at the price its owners got (buying rivals does not make the industry look worse than it was).
+  // Its owners hold what the rounds it raised left them, as the founder does: the new investors' money is not their growth.
   const growthOf = (r: GameState['rivals'][number]) => {
     const start = g.counters[`rivalStart${r.id}`] ?? 0;
     const exit = g.counters[`rivalExit${r.id}`];
-    const left = r.alive ? r.valuation / g.macro.cpi : exit !== undefined ? exit : 0.05 * start;
-    return start > 0 ? (left + rivalPaid(g, r)) / start : NaN;
+    const left = r.alive ? (r.valuation / g.macro.cpi) * rivalHeld(g, r) : exit !== undefined ? exit * rivalHeld(g, r) : 0.05 * start;
+    return start > 0 ? (left + rivalOwnersPaid(g, r)) / start : NaN;
   };
   const rivalMults = g.rivals.map(growthOf).filter(Number.isFinite).sort((a, b) => a - b);
   const market = rivalMults.length ? rivalMults[Math.floor(rivalMults.length / 2)] : 1;

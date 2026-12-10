@@ -9,7 +9,7 @@ import { localPrice, market, marketUnits } from './market';
 import { addMod, hasFlag, news } from './mods';
 import { feud } from './feud';
 import { DIFF } from './difficulty';
-import { noteRivalPayout } from './dividends';
+import { noteRivalDilution, noteRivalPayout } from './dividends';
 import { makeOffice } from './newgame';
 import { companyHeadcount, cutPlan } from './people';
 import type { ActionResult, EventCtx, GameState, IndustryId, NewPlant, Office, Rival, RivalOffice } from './types';
@@ -353,6 +353,7 @@ export function rivalsDecide(g: GameState) {
         const raise = ((r.valuation * pct) / (1 - pct)) * 0.96;
         r.cash += raise;
         r.raised += raise;
+        noteRivalDilution(g, r, pct);
         r.lastRaise = g.turn;
         if (r.known) news(g, `${r.name} has raised ${money(raise)} from investors.`, 'rival');
       }
