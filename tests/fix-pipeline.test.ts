@@ -1,13 +1,16 @@
 // Staged R&D (platform, moonshot, drug) is valued from the money spent on it and the gates it has passed. It used to be
 // valued at chance × 40 × its sizing cost from the day it started, which a free start and a free stop turned into value
 // from nothing: a higher end-of-game grade, a richer equity round, and a licence worth 25 times what it cost.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BOTS, botTurn } from '../engine/src/bots';
 import {
-  CITIES, DONE_CARRY_Q, GATE_PREMIUM, INV, LICENSE_SHARE, TERM, cancelInvestment, endTurn, gameGrade, licenseOut, licenseValue, newGame, pipelineValue,
+  CITIES, DONE_CARRY_Q, GATE_PREMIUM, INV, LICENSE_SHARE, TERM, cancelInvestment, endTurn, gameGrade, licenseOut, licenseValue, money, newGame, pipelineValue,
   projectValue, refreshEquityOffer, revalue, sharePrice, startInvestment, startScenario, type ActiveInvestment, type GameState,
 } from '../engine/src/index';
 import { opts, play } from './helpers';
+
+// the investments screen is rendered below: keep its click handlers away from the DOM
+vi.mock('../src/ui/store', async (importOriginal) => ({ ...(await importOriginal<typeof import('../src/ui/store')>()), on: () => undefined, render: () => undefined }));
 
 const clone = (g: GameState) => structuredClone(g);
 const STAGED = ['platform', 'moonshot', 'drug'];
@@ -214,6 +217,30 @@ describe('fix: licensing pays for how far a drug has got, not for having started
       expect(licenseValue(g, inv) > 0, inv.def).toBe(!!INV[inv.def].licensable);
     }
     expect(STAGED.filter((id) => INV[id].licensable)).toEqual(['drug']);
+  });
+});
+
+describe('fix: the investments screen shows what a project is worth and what licensing pays', () => {
+  it('a running drug shows its value and a licence button for its licence value; a platform has no licence button', async () => {
+    (globalThis as { window?: unknown }).window ??= { innerWidth: 1200 };
+    await import('../src/ui/screens/invest');
+    const { corpViews } = await import('../src/ui/screens/corp');
+    const { getTip } = await import('../src/ui/kit');
+    const { ui } = await import('../src/ui/store');
+    const g = biotech('screen');
+    startInvestment(g, 'drug');
+    const drug = last(g);
+    startInvestment(g, 'platform');
+    endTurn(g);
+    ui.g = g;
+    ui.sub = {};
+    const html = corpViews.invest(g);
+    expect(html.match(/data-a="license"/g)?.length).toBe(1);
+    expect(html).toContain(`data-uid="${drug.uid}" title="A partner pays 90% of what investors value it at today`);
+    expect(html).toContain(`License out, ${money(licenseValue(g, drug))}`);
+    expect(html.match(/Valued at /g)?.length).toBe(2);
+    const tips = [...html.matchAll(/data-tip="(\d+)"/g)].map((m) => getTip(Number(m[1])));
+    expect(tips.some((t) => t.includes('Project value') && t.includes(`marked up by ${GATE_PREMIUM}`))).toBe(true);
   });
 });
 
