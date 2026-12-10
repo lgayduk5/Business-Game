@@ -47,6 +47,9 @@ To add a new events *file*, also add one import line in `engine/src/content.ts`.
 - `soften: [flag, ...]`: a company holding any of these flags takes half of the card's shocks (dearer `inputs`, and
   lost `capacity`, `prod`, `demand`, `market` and `share`) and is told who absorbed them (the flag's `absorbs` in
   `engine/src/flagData.ts`). Use it for preparation that pays off when the card comes: second sources, local supply.
+  A card that names `resilient` is a supply shock, and the supply policy where it lands scales the same shocks
+  (`SUPPLY_SHOCK` in `engine/src/events.ts`: a resilient region takes half, a lean one half as much again; a card
+  about no one place goes by every region's policy, weighted by revenue).
 - `once`, `cool` (cooldown in quarters, default 12).
 
 ### Effects
