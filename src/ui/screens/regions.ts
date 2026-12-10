@@ -1,6 +1,6 @@
 // Regions: pricing, marketing, supply chain and partners for everything you run in a region.
 import {
-  CITIES, CITY, INDUSTRIES, PARTNER, REGIONS, REGION_LIST, endPartner, money, partnerCost, setSupply, signPartner, turnLabel,
+  CITIES, CITY, INDUSTRIES, PARTNER, REGIONS, REGION_LIST, SUPPLY_SHOCK, endPartner, money, partnerCost, setSupply, signPartner, turnLabel,
   type GameState, type RegionId, type SupplyMode,
 } from '@engine';
 import { $, N, esc, explain, seg, slider, type Row } from '../kit';
@@ -35,7 +35,7 @@ function regions(g: GameState): string {
       <h3>Marketing</h3>
       ${slider({ label: 'Budget per quarter', act: 'marketing', attrs: `data-region="${r}"`, min: 0, max: Math.max(200_000, Math.round((rev * 0.6) / 10_000) * 10_000), step: 5000, value: pol.marketing, fmt: 'money', help: 'Split across the region’s offices by market size. Builds brand over time.' })}
       ${materials ? `<h3>Supply chain</h3>${seg('supply', [['lean', 'Lean'], ['balanced', 'Balanced'], ['resilient', 'Resilient']], pol.supply, `data-region="${r}"`)}
-        <p class="small muted">${{ lean: 'Single-sourced and just-in-time: inputs cost 6% less, quality is a touch lower, and every disruption hits harder.', balanced: 'A sensible mix of cost and safety.', resilient: 'Dual-sourced with buffer stock: inputs cost 5% more, quality is better and disruptions mostly pass you by.' }[pol.supply]}</p>` : ''}
+        <p class="small muted">${{ lean: `Single-sourced and just-in-time: inputs cost 6% less and quality is a touch lower, but a supply shock here (a supplier failing or squeezed, a breakdown, a global shortage) hits ${Math.round((SUPPLY_SHOCK.lean - 1) * 100)}% harder.`, balanced: 'A sensible mix of cost and safety.', resilient: `Dual-sourced with buffer stock: inputs cost 5% more, quality is better, and the buffer and second suppliers absorb ${Math.round((1 - SUPPLY_SHOCK.resilient) * 100)}% of any supply shock here.` }[pol.supply]}</p>` : ''}
       <h3>Local partner</h3>
       ${hasPartner ? `<p>${esc(pol.partner!.name)} distributes for you until ${turnLabel(pol.partner!.until)}: +${pol.partner!.boost * 100}% presence for ${pol.partner!.fee * 100}% of sales. <button class="linkish" data-a="endPartner" data-region="${r}">End it</button></p>`
         : `<p class="small muted">A local distributor gets you accepted faster: +${PARTNER.boost * 100}% presence for two years, for ${PARTNER.fee * 100}% of regional sales.</p><button class="btn sm" data-a="signPartner" data-region="${r}">Sign a partner for ${money(partnerCost(g))}</button>`}

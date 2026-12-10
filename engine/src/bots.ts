@@ -117,8 +117,10 @@ function staff(g: GameState, o: Office, p: BotParams) {
   if (o.staff.rnd.n > rdWant + 2 && w < 1) A.fire(g, o.id, 'rnd', o.staff.rnd.n - rdWant - 1);
   A.setReqs(g, o.id, 'admin', Math.max(0, hint.admin - o.staff.admin.n));
   // plant: build when the plant is the limit and customers want more
-  // (a grid sells whatever a full plant makes, so there a full plant is the signal on its own)
-  if (isCapital(o.ind) && l && l.bind === 'facility' && (l.target > o.share * 1.05 || (def.grid && l.util > 0.9)) && o.building.length === 0) {
+  // (a grid sells whatever a full plant makes, and new floor space brings its own customers where they come to the
+  // location, so there a full plant is the signal on its own)
+  const full = l && ((l.bind === 'facility' && (l.target > o.share * 1.05 || (def.grid && l.util > 0.9))) || (def.footprint && l.util > 0.95));
+  if (isCapital(o.ind) && full && o.building.length === 0) {
     const units = Math.max(10, Math.round(o.cap * 0.3));
     const cost = A.expandCost(g, o, units);
     const own = A.expandFunding(g, o, units, true).own;
@@ -284,10 +286,43 @@ function diplomacy(g: GameState, p: BotParams) {
   }
 }
 
+/**
+ * An approved drug earns only once a plant makes it and someone sells it. The general rules build plant and add reps
+ * only where the office pays its way, and a biotech office never does while its scientists are on its books, so the
+ * bots left every approved drug with the starting plant and no medical sales: it earned almost nothing. With a drug on
+ * the market, build the plant toward what customers would buy (at most doubling it a quarter, part-financed against
+ * the plant once the business is profitable, keeping a year of costs in hand for the trials), then hire reps while
+ * the plant has room for more.
+ */
+function commercialise(g: GameState, p: BotParams) {
+  const c = g.company;
+  if (!c.investments.some((i) => i.def === 'drug' && i.state === 'active')) return;
+  for (const o of c.offices.filter((x) => x.ind === 'biotech')) {
+    const l = o.last;
+    if (!l) continue;
+    const plant = o.cap + o.building.reduce((s, b) => s + b.units, 0);
+    const wanted = l.target * l.market; // what customers would take at today's price, units a quarter
+    if (wanted > plant * 1.05) {
+      // lenders' covenants test cash flow: borrow against the plant only once the business earns its interest
+      const financed = c.negCashTurns === 0 && B.ttm(c, (q) => q.ebitda) > 0;
+      const perUnit = A.expandFunding(g, o, 100, financed).own / 100;
+      const units = Math.floor(Math.min(wanted * 1.1 - plant, Math.max(plant, 100), (c.books.cash - quarterlyCosts(g) * 4) / perUnit));
+      if (units >= 10) A.expandCapacity(g, o.id, units, financed);
+    }
+    // the product's own economics: what it sells for against what it costs to make and sell (the scientists are the pipeline)
+    const selling = l.revenue - l.materials - l.wages.ops - l.wages.sales - l.facility - l.marketing;
+    const need = Math.max(1, marketUnits(g, o.city, o.ind) / INDUSTRIES[o.ind].salesCover);
+    const step = Math.min(Math.max(1, Math.round(need * 0.03)), 2 + Math.round(o.staff.sales.n * 0.35));
+    const hire = o.staff.sales.n / need < p.sales * SALES_WEIGHT.biotech && wanted < plant * 0.95 && (selling > 0 || o.staff.sales.n < 3) && c.books.cash > quarterlyCosts(g) * 2;
+    A.setReqs(g, o.id, 'sales', hire ? step : 0);
+  }
+}
+
 /** Biotech lives on its pipeline: keep two candidates in trials and raise money against them. */
-function biotech(g: GameState) {
+function biotech(g: GameState, p: BotParams) {
   const c = g.company;
   if (!c.divisions.includes('biotech')) return;
+  commercialise(g, p);
   const live = c.investments.filter((i) => i.def === 'drug' && i.state === 'ramp').length;
   const def = INV.drug;
   if (def && live < 2 && c.books.cash > (live ? 0.6 : 0.25) * def.base * 1000 * g.macro.cpi * 2.7) startInvestment(g, 'drug');
@@ -302,7 +337,7 @@ export function botTurn(g: GameState, p: BotParams) {
   for (const o of g.company.offices) staff(g, o, p);
   priceAndMarketing(g, p);
   if (p.special !== 'gouge' && p.special !== 'flipper') expand(g, p);
-  biotech(g);
+  biotech(g, p);
   finance(g, p);
   people(g);
   invest(g, p);

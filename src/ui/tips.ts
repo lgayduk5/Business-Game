@@ -108,10 +108,13 @@ export function dividendBody(g: GameState): string {
     rows, ['dividend', 'covenant']);
 }
 
-export function shareTip(o: Office): string {
+export function shareTip(g: GameState, o: Office): string {
   const r = o.last;
   if (!r) return N(pct(o.share, 2), 'Market share', 'Your share of this city’s market. No trading history yet.');
   const a = r.attract;
+  const def = INDUSTRIES[o.ind];
+  const fp = def.footprint;
+  const stores = fp ? r.market / fp : 0; // the standard stores' worth the market fills
   const rows: Row[] = [
     ['Sales reach (people + marketing)', `${x2(a.m)}  (${pct(a.effort, 0)} coverage)`],
     ['× quality', `${x2(a.q)}  (${a.quality.toFixed(0)} vs bar)`],
@@ -119,13 +122,18 @@ export function shareTip(o: Office): string {
     ['× price', x2(a.p)],
     ['× presence in the city', x2(a.pres)],
     ['× reputation and programs', x2(a.mods)],
+    ...(fp ? [[`× stores (floor space ÷ ${fp.toLocaleString()} a store)`, x2(a.stores ?? 1)] as Row] : []),
     ['Your pull', x2(a.A, 3), true],
+    ...(fp && a.locals !== undefined ? [[`Local independents: ${Math.round(stores).toLocaleString()} stores × ${x2(a.locals / stores, 3)}`, x2(a.locals, 1)] as Row] : []),
     ['Everyone’s pull incl. locals', x2(a.total, 2)],
     ['Share you are heading for', pct(r.target, 2), true],
     ...(r.churn ? [['− customers who left for a better product', pct(r.churn, 2)] as Row] : []),
     ['Share today', pct(o.share, 2)],
   ];
-  return P(o.share, 'Market share', `Customers choose on reach, quality, brand and price. Your pull divided by everyone’s is the share you are heading for; ${INDUSTRIES[o.ind].short} customers move about ${pct(INDUSTRIES[o.ind].stick)} of the way each quarter.${INDUSTRIES[o.ind].productChurn ? ' If a rival here has better technology, some of your customers leave for it every quarter — more the further behind you are, and more on harder levels.' : ''}`, rows, 2, ['marketShare', 'elasticity']);
+  const footprint = fp
+    ? ` Here customers come to the store: your pull counts once for every standard store’s worth of floor space (${fp.toLocaleString()} units a quarter), and the city’s independents fill the market with stores of their own. A store sells its floor space’s worth when it pulls as well as an independent store at your price; pull better and customers queue (room to raise prices or add space), worse and it stands part-empty.`
+    : '';
+  return P(o.share, 'Market share', `Customers choose on reach, quality, brand and price. Your pull divided by everyone’s is the share you are heading for; ${def.short} customers move about ${pct(def.stick)} of the way each quarter.${footprint}${def.productChurn ? ' If a rival here has better technology, some of your customers leave for it every quarter — more the further behind you are, and more on harder levels.' : ''}`, rows, 2, ['marketShare', 'elasticity']);
 }
 
 export function capacityTip(g: GameState, o: Office): string {

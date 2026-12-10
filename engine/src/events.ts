@@ -8,7 +8,7 @@ import { addMod, fxLines, hasFlag, news, setFlag } from './mods';
 import { DIFF } from './difficulty';
 import { feud } from './feud';
 import { companyHeadcount, cutPlan, exec, headcount, personLeaves } from './people';
-import type { Cond, EventCtx, EventDef, EventOption, Fx, GameState, Office, Outcome, PendingEvent, RegionId, Role, Scope } from './types';
+import type { Cond, EventCtx, EventDef, EventOption, Fx, GameState, Office, Outcome, PendingEvent, RegionId, Role, Scope, SupplyMode } from './types';
 import { ROLES } from './types';
 import { chance, clamp, money, nextUid, rand, stochRound, weighted } from './util';
 import { settleOutcome } from './victory';
@@ -518,19 +518,40 @@ export function applyFx(g: GameState, fx: Fx[], ctx: EventCtx): string[] {
 
 /** The kinds of shock a card's `soften` flag halves, by the sign that hurts: dearer inputs, lost output, lost customers. */
 const SOFT: Partial<Record<Fx[0], number>> = { inputs: 1, capacity: -1, prod: -1, demand: -1, market: -1, share: -1 };
-/** An outcome's effects for this company: halved shocks if it holds a flag the card names in `soften`, and which flag did it. */
-export function softFx(g: GameState, def: EventDef, fx: Fx[] = []): { fx: Fx[]; by?: string } {
+/**
+ * How much of a supply shock lands, by the supply policy where it lands: buffer stock and second sources absorb half,
+ * a single-sourced just-in-time chain takes half as much again. A card is a supply shock when second sources (the
+ * `resilient` flag) soften it.
+ */
+export const SUPPLY_SHOCK: Record<SupplyMode, number> = { lean: 1.5, balanced: 1, resilient: 0.5 };
+/** The supply policy's multiplier on a supply shock: the region the card is about, or every region by revenue. */
+export function supplyExposure(g: GameState, ctx: EventCtx = {}): number {
+  const c = g.company;
+  const city = ctx.office ? c.offices.find((o) => o.id === ctx.office)?.city : ctx.city;
+  const region = ctx.region ?? (city ? CITY[city]?.region : undefined);
+  if (region) return SUPPLY_SHOCK[c.policy[region].supply];
+  const w = c.offices.map((o) => Math.max(1, o.last?.revenue ?? 0));
+  const tot = w.reduce((a, b) => a + b, 0);
+  return tot > 0 ? c.offices.reduce((s, o, i) => s + (w[i] / tot) * SUPPLY_SHOCK[c.policy[CITY[o.city].region].supply], 0) : 1;
+}
+/**
+ * An outcome's effects for this company: its shocks halved if it holds a flag the card names in `soften` (and which flag
+ * did it), and for a supply shock scaled by the supply policy where it lands (`supply`, 1 when it changes nothing).
+ */
+export function softFx(g: GameState, def: EventDef, fx: Fx[] = [], ctx?: EventCtx): { fx: Fx[]; by?: string; supply: number } {
   const by = def.soften?.find((f) => hasFlag(g, f));
+  const supply = def.soften?.includes('resilient') ? supplyExposure(g, ctx) : 1;
+  const k = (by ? 0.5 : 1) * supply;
   const hurts = (f: Fx) => SOFT[f[0]] !== undefined && Math.sign(f[1] as number) === SOFT[f[0]];
-  if (!by || !fx.some(hurts)) return { fx };
-  return { fx: fx.map((f) => (hurts(f) ? ([f[0], (f[1] as number) / 2, ...f.slice(2)] as Fx) : f)), by };
+  if (k === 1 || !fx.some(hurts)) return { fx, supply: 1 };
+  return { fx: fx.map((f) => (hurts(f) ? ([f[0], (f[1] as number) * k, ...f.slice(2)] as Fx) : f)), by, supply };
 }
 
 /** Rough dollar value of an outcome, to measure luck (realised minus expected) and for the bots and the COO. */
-function outcomeValue(g: GameState, o: Outcome, def?: EventDef): number {
+function outcomeValue(g: GameState, o: Outcome, def?: EventDef, ctx?: EventCtx): number {
   const S = scaleS(g);
   let v = 0;
-  for (const f of def ? softFx(g, def, o.fx).fx : (o.fx ?? [])) {
+  for (const f of def ? softFx(g, def, o.fx, ctx).fx : (o.fx ?? [])) {
     switch (f[0]) {
       case 'cash': v += f[1] * S; break;
       case 'cost': case 'tax': v -= f[1] * S; break;
@@ -590,7 +611,7 @@ export function optionEV(g: GameState, pe: PendingEvent, i: number, depth = 1): 
   let ev = 0;
   opt.out.forEach((o, k) => {
     const fatal = (o.fx ?? []).some((f) => f[0] === 'special' && FATAL.has(f[1]));
-    let v = fatal ? -1e15 : outcomeValue(g, o, def);
+    let v = fatal ? -1e15 : outcomeValue(g, o, def, pe.ctx);
     // a follow-up counts at its best answer, one card deep: a bribe is only cheap if the probe never comes
     if (depth > 0) for (const [id, , p] of o.chain ?? []) if (EVENT[id]) v += (p ?? 1) * Math.max(...EVENT[id].opts.map((_, j) => optionEV(g, { ...pe, id, ctx: chainCtx(pe.ctx, id) }, j, depth - 1)));
     ev += (v * ws[k]) / tot;
@@ -707,14 +728,16 @@ export function resolveEvent(g: GameState, uid: number, optIdx: number): EventRe
     if (ws[i] > 0 && r <= 0) { pick = i; break; } // a zero weight is never picked, even when the draw is exactly 0 (as weighted())
   }
   const out = opt.out[pick];
-  const vals = opt.out.map((o) => outcomeValue(g, o, def));
+  const vals = opt.out.map((o) => outcomeValue(g, o, def, pe.ctx));
   const luck = opt.out.length > 1 ? vals[pick] - vals.reduce((s, v, i) => s + (v * ws[i]) / tot, 0) : 0;
   const text = fill(g, out.text, pe.ctx);
   const title = fill(g, def.title, pe.ctx);
   const choice = fill(g, opt.label, pe.ctx);
-  const soft = softFx(g, def, out.fx);
+  const soft = softFx(g, def, out.fx, pe.ctx);
   const effects = applyFx(g, soft.fx, pe.ctx);
   if (soft.by) effects.push(`${FLAGS[soft.by]?.absorbs ?? 'Your preparation'} absorbed half the shock`);
+  if (soft.supply < 1) effects.push(`Buffer stock and second suppliers (a resilient supply chain) absorbed ${Math.round((1 - soft.supply) * 100)}% of the shock`);
+  else if (soft.supply > 1) effects.push(`A lean, single-sourced supply chain made the shock ${Math.round((soft.supply - 1) * 100)}% worse`);
   for (const [id, delay, p] of out.chain ?? []) if (chance(g, p ?? 1)) scheduleEvent(g, id, delay, chainCtx(pe.ctx, id));
   g.queue = g.queue.filter((e) => e.uid !== uid);
   if (g.status !== 'playing') { // that choice ended the game (a sale, a takeover), a kept-going one included
@@ -749,7 +772,7 @@ export function lowStakes(g: GameState, pe: PendingEvent): boolean {
     for (const o of opt.out) {
       if ((o.fx ?? []).some((f) => (f[0] === 'special' && !SAFE_SPECIALS.has(f[1])) || ['equity', 'loan', 'debtCall', 'dilute', 'valuation', 'personLeave', 'mnaTarget'].includes(f[0]))) return false;
       const m = outcomeCash(g, pe.ctx, o);
-      if (m.finance !== 0 || Math.abs(m.spend) > cap || Math.abs(outcomeValue(g, o, def)) > cap) return false;
+      if (m.finance !== 0 || Math.abs(m.spend) > cap || Math.abs(outcomeValue(g, o, def, pe.ctx)) > cap) return false;
     }
   }
   return true;
@@ -762,8 +785,8 @@ export function delegateChoice(g: GameState, pe: PendingEvent): number {
   let best = -1, bestKey: [number, number] = [-Infinity, -Infinity];
   def.opts.forEach((opt, i) => {
     if (!evalCond(g, opt.req, pe.ctx)) return;
-    const worst = Math.min(...opt.out.map((o) => outcomeValue(g, o, def)));
-    const avg = opt.out.reduce((s, o) => s + outcomeValue(g, o, def), 0) / opt.out.length;
+    const worst = Math.min(...opt.out.map((o) => outcomeValue(g, o, def, pe.ctx)));
+    const avg = opt.out.reduce((s, o) => s + outcomeValue(g, o, def, pe.ctx), 0) / opt.out.length;
     if (worst > bestKey[0] + 1e-9 || (Math.abs(worst - bestKey[0]) <= 1e-9 && avg > bestKey[1])) {
       best = i;
       bestKey = [worst, avg];

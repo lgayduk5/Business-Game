@@ -85,7 +85,7 @@ function hq(g: GameState): string {
       return `<tr class="tap" data-a="office" data-id="${o.id}"><td class="head"><b>${esc(CITY[o.city].name)}</b> <span class="muted small">${INDUSTRIES[o.ind].short}, ${headcount(o)} people</span></td>
       <td class="num" data-label="Revenue">${l ? $(l.revenue, 'Office revenue', 'Units sold × price.', [['Units sold', Math.round(l.sold).toLocaleString()], ['Price per unit', money(l.price)]]) : '—'}</td>
       <td class="num" data-label="Margin">${l && l.revenue > 0 ? P(l.contribution / l.revenue, 'Contribution margin', 'Office revenue minus everything the office itself costs (materials, payroll, rent, marketing, hiring). Corporate overhead, R&D programs, interest and tax come on top.', [['Contribution', money(l.contribution)]], 0, ['contribution']) : '—'}</td>
-      <td class="num" data-label="Share">${shareTip(o)}</td><td class="num" data-label="Capacity used">${capacityTip(g, o)}</td><td class="num" data-label="Morale">${moraleTip(o)}</td>
+      <td class="num" data-label="Share">${shareTip(g, o)}</td><td class="num" data-label="Capacity used">${capacityTip(g, o)}</td><td class="num" data-label="Morale">${moraleTip(o)}</td>
       <td data-label="Limit">${l ? `<span class="chip ${l.bind === 'demand' ? '' : 'warn'}">${BIND_TEXT[l.bind][0].replace('Limited by ', '')}</span>` : ''}</td></tr>`;
     }).join('')}</tbody></table></div></div>`;
 

@@ -12,7 +12,8 @@ const RATINGS: [number, string, number, number][] = [
   // min score, label, spread (pts), max leverage a lender will underwrite
   [88, 'AAA', 0.6, 4.5], [78, 'AA', 0.9, 4.0], [68, 'A', 1.3, 3.6], [58, 'BBB', 2.0, 3.2], [46, 'BB', 3.5, 3.0], [34, 'B', 5.5, 2.5], [-999, 'CCC', 9.0, 1.2],
 ];
-export const ratingRow = (score: number) => RATINGS.find((r) => score >= r[0])!;
+// CCC is the floor however low the score: dozens of breached covenants once took a score below -999 and found no row
+export const ratingRow = (score: number) => RATINGS.find((r) => score >= r[0]) ?? RATINGS[RATINGS.length - 1];
 
 export interface CreditInputs { rev: number; ebitda: number; interest: number; debt: number; cash: number; breaches: number; cfo: number; /** price level, so size is judged in real terms */ cpi?: number }
 export interface Credit { score: number; rating: string; spread: number; maxLev: number; parts: Record<string, number>; /** the best rating this company's size allows, if size is holding it back */ cap?: string }

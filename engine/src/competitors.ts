@@ -2,6 +2,7 @@
 // has incumbents, and rivals have lives of their own — new chief executives, listings, spin-offs, scandals.
 import { CITIES, CITY, INDUSTRIES, PERSONALITY, PERSONALITIES, RIVAL_CEOS, RIVAL_COLORS, RIVAL_NAMES } from './content';
 import { DIFF } from './difficulty';
+import { noteRivalDilution } from './dividends';
 import { feud } from './feud';
 import { rivalEV } from './finance';
 import { localPrice, marketUnits } from './market';
@@ -214,6 +215,7 @@ export function rivalLifeEvents(g: GameState) {
       const raise = 0.15 * r.valuation;
       r.cash += raise;
       r.raised += raise;
+      noteRivalDilution(g, r, 0.15 / 1.15); // new shares worth 15% of the company before the listing
       if (r.known) news(g, `${r.name} has listed on the stock exchange, raising ${money(raise)}. Its shares now trade, so a takeover would be by tender offer.`, 'rival');
       continue;
     }

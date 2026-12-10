@@ -57,6 +57,15 @@ export function officeQuality(g: GameState, o: Office): number {
   return clamp(q * tempMod(g, 'quality', o), 5, 120);
 }
 
+/**
+ * Where customers come to the location (retail), a chain's pull is a store's pull times its floor space, counted in
+ * standard stores, and the market's independents fill it with stores of their own: a store sells its floor space's
+ * worth when it pulls as well as an independent store at the going price, more when it pulls better. Elsewhere 1.
+ */
+export const storesOf = (ind: IndustryId, cap: number) => (INDUSTRIES[ind].footprint ? Math.max(0, cap) / INDUSTRIES[ind].footprint! : 1);
+/** The independents' pull in a market: their strength, times a standard store for every one the market fills. */
+export const fringePull = (g: GameState, city: string, ind: IndustryId, D: number) => market(g, city, ind).f * (INDUSTRIES[ind].footprint ? D / INDUSTRIES[ind].footprint! : 1);
+
 export const priceIndex = (g: GameState, o: Office) => g.company.policy[CITY[o.city].region].price[o.ind] ?? 1;
 
 /** Sales effort relative to what full coverage of the market would take. */
@@ -90,7 +99,8 @@ export function playerAttract(g: GameState, o: Office, D: number, mktShare: numb
   const partner = pol.partner && pol.partner.until >= g.turn ? 1 + pol.partner.boost : 1;
   const pres = Math.min(1, 0.35 + 0.11 * age) * partner * (o.integration > 0 ? 0.92 : 1);
   const mods = tempMod(g, 'demand', o) * (1 + invSum(g, 'demand', o) / 100) * (0.9 + (0.2 * c.reputation) / 100);
-  return { quality, q, b, m, p, pres, mods, A: m * q * b * p * pres * mods, total: 0, effort, need, marketing };
+  const stores = storesOf(o.ind, o.cap);
+  return { quality, q, b, m, p, pres, mods, stores, A: m * q * b * p * pres * mods * stores, total: 0, locals: 0, effort, need, marketing };
 }
 
 /** Rivals get better at operating over time, as the player does through skill and training; better-run on harder levels. */
@@ -107,7 +117,7 @@ export function rivalAttract(g: GameState, r: Rival, ro: RivalOffice): number {
   const b = (0.6 + (0.8 * r.brand) / 100) ** def.wb;
   const m = def.organic + Math.min(1.8, ro.sales ** 0.8);
   const pres = Math.min(1, 0.35 + 0.11 * (g.turn - ro.opened));
-  return m * q * b * ro.price ** -def.elast * pres;
+  return m * q * b * ro.price ** -def.elast * pres * storesOf(ro.ind, ro.cap);
 }
 
 /** One player in the markets this quarter (Head-to-Head has two): offices made ready, read under the player's seat. */
@@ -167,7 +177,6 @@ const emptyWages = () => ({ ops: 0, sales: 0, rnd: 0, admin: 0 });
 export function resolveMarkets(g: GameState, seats: MarketSeat[]) {
   for (const mk of listMarkets(g, seats)) {
     const def = INDUSTRIES[mk.ind];
-    const F = market(g, mk.city, mk.ind).f;
     const ps = mk.players.map(({ o, seat }) => ({ o, s: seats[seat], px: seats[seat].run(() => priceIndex(g, o)) }));
     // The average price level moves the size of the whole market a little.
     let named = 0, pw = 0;
@@ -178,7 +187,8 @@ export function resolveMarkets(g: GameState, seats: MarketSeat[]) {
 
     const pas = ps.map((p) => p.s.run(() => ({ pa: playerAttract(g, p.o, D, p.s.split.get(p.o.id) ?? 1), tech: g.company.tech[mk.ind] ?? 0 })));
     const ra = mk.rivals.map(([r, ro]) => rivalAttract(g, r, ro));
-    let total = F;
+    const locals = fringePull(g, mk.city, mk.ind, D);
+    let total = locals;
     for (const x of pas) total += x.pa.A;
     total += ra.reduce((a, b) => a + b, 0);
 
@@ -205,6 +215,7 @@ export function resolveMarkets(g: GameState, seats: MarketSeat[]) {
       const pa = pas[k].pa;
       const prep = s.preps.get(o.id)!;
       pa.total = total;
+      pa.locals = locals;
       const inv = hasInventory(o.ind);
       const avail = prep.capacity + (inv ? o.inventory : 0);
       const capShare = avail / D;

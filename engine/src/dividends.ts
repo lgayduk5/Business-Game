@@ -96,7 +96,24 @@ export const companyPaid = (g: GameState) => g.counters.dividendsPaid ?? 0;
 
 /** A rival returned surplus cash to its owners: remember it, in the game's opening money, for its owners' growth. */
 export function noteRivalPayout(g: GameState, r: Rival, amt: number) {
-  if (amt > 0) g.counters[`rivalPaid${r.id}`] = (g.counters[`rivalPaid${r.id}`] ?? 0) + amt / g.macro.cpi;
+  if (amt <= 0) return;
+  g.counters[`rivalPaid${r.id}`] = (g.counters[`rivalPaid${r.id}`] ?? 0) + amt / g.macro.cpi;
+  // the part that reached the owners it started with (or arrived with), after any rounds it had raised by then
+  g.counters[`rivalOwnersPaid${r.id}`] = (g.counters[`rivalOwnersPaid${r.id}`] ?? 0) + (rivalHeld(g, r) * amt) / g.macro.cpi;
 }
 /** What a rival has returned to its owners, in the game's opening money. */
 export const rivalPaid = (g: GameState, r: Rival) => g.counters[`rivalPaid${r.id}`] ?? 0;
+/** What of that reached the owners it started with (saves from before this was kept count all of it). */
+export const rivalOwnersPaid = (g: GameState, r: Rival) => g.counters[`rivalOwnersPaid${r.id}`] ?? rivalPaid(g, r);
+
+/**
+ * The share of a rival its owners at the start (or on arrival) still hold. A round it raises dilutes them as yours
+ * dilute you, so the typical rival's owners are judged on what they own, as the founder is: measured on the whole
+ * company, a rival that sold a third of itself to fund its losses had the new investors' money counted as its
+ * owners' growth.
+ */
+export const rivalHeld = (g: GameState, r: Rival) => g.counters[`rivalHeld${r.id}`] ?? 1;
+/** A rival sold `pct` of itself (of the company after the round) to new investors. */
+export function noteRivalDilution(g: GameState, r: Rival, pct: number) {
+  g.counters[`rivalHeld${r.id}`] = rivalHeld(g, r) * (1 - pct);
+}
