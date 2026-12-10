@@ -692,6 +692,7 @@ export interface ActiveInvestment {
   diligenced: boolean;
   bookValue: number; // capitalised amount still on the balance sheet
   label?: string;
+  licensed?: boolean; // ended by licensing it to a partner (licenseOut)
 }
 
 export interface Company {

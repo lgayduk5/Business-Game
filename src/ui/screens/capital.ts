@@ -58,7 +58,7 @@ function capital(g: GameState): string {
         ${slider({ label: 'Stake to sell', act: 'eqPct', min: 0.05, max: eo.maxPct, step: 0.01, value: Math.min(epct, eo.maxPct), fmt: 'pct' })}
         <p>Sell ${pct(Math.min(epct, eo.maxPct))} for <b class="serif">${money(((eo.pre * Math.min(epct, eo.maxPct)) / (1 - Math.min(epct, eo.maxPct))) * 0.96)}</b> after fees. Your stake goes from ${pct(founderStake(c), 1)} to <b class="serif">${pct(founderStake(c) * (1 - Math.min(epct, eo.maxPct)), 1)}</b>.</p>
         <button class="btn primary" data-a="raise" data-pct="${Math.min(epct, eo.maxPct)}">Take the money</button>`
-    : `<p class="muted">No investors at the table this quarter. They come when you are growing, when markets are confident, and not too soon after your last round.</p>`;
+    : `<p class="muted">No investors at the table this quarter. They come when you are growing or have a pipeline with results, when markets are confident, and not too soon after your last round (unless a project has just passed a stage gate).</p>`;
 
   const ipo = !c.cap.isPublic && c.cap.ipoStage === 0 ? (() => {
     const ck = ipoChecklist(g);

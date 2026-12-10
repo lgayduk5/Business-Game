@@ -97,7 +97,8 @@ export function cancelInvestment(g: GameState, uid: number): ActionResult {
   const ended = over(g);
   if (ended) return ended;
   const def = INV[inv.def];
-  let msg = `${def.name} stopped.`;
+  const worth = projectValue(g, inv).value;
+  let msg = `${def.name} stopped.${worth > 0 ? ` Investors valued it at ${money(worth)}; that goes with it.` : ''}`;
   if (isSecurity(def) && inv.bookValue > 0) {
     const proceeds = inv.bookValue * (def.id === 'treasury' ? 0.99 : 0.6);
     B.sellSecurities(c, inv.bookValue, proceeds);
@@ -149,6 +150,7 @@ export function licenseOut(g: GameState, uid: number): ActionResult {
   if (v <= 0) return { ok: false, msg: 'Nothing to license.' };
   B.windfall(g.company, v);
   inv.state = 'done';
+  inv.licensed = true;
   news(g, `${g.company.name} licensed out ${INV[inv.def].name} for ${money(v)}.`, 'good');
   return { ok: true, msg: `Licensed for ${money(v)}. A bigger partner pays for the remaining stages and carries the risk — and keeps the upside.` };
 }

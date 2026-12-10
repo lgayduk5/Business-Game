@@ -1,7 +1,7 @@
 // Investments and deals: the catalogue, what is running, and businesses for sale.
 import {
-  stageQ, CITY, INDUSTRIES, INV, REGIONS, acquireTarget, cancelInvestment, catalog, curveMult, diligence, diligenceCost, diligenceTarget, fxSummary, invAvailable, invCost,
-  licenseOut, licenseValue, money, pct, stagedTotal, startInvestment, targetDiligenceCost,
+  stageQ, CITY, DONE_CARRY_Q, GATE_PREMIUM, INDUSTRIES, INV, LICENSE_SHARE, REGIONS, acquireTarget, cancelInvestment, catalog, curveMult, diligence, diligenceCost, diligenceTarget, fxSummary,
+  invAvailable, invCost, licenseOut, licenseValue, money, pct, projectValue, stagedTotal, startInvestment, targetDiligenceCost,
   type ActiveInvestment, type GameState, type InvestmentDef, type Office, type RegionId,
 } from '@engine';
 import { $, N, esc, explain, spark, tip, type Row } from '../kit';
@@ -24,21 +24,34 @@ function card(g: GameState, def: InvestmentDef, scope?: string): string {
   const cost = invCost(g, def, scope);
   const av = invAvailable(g, def, scope);
   const known = !!c.diligence[def.id];
-  const cv: [string, number[], string] = def.stages ? ['Staged', [0, 0, 0.1, 0.1, 0.1, 1, 1], 'Paid for in stages, each with a gate that can fail. Nothing comes back until the last gate is passed — but you can stop at any gate and keep what you have not yet spent.'] : CURVE[def.curve];
+  const cv: [string, number[], string] = def.stages ? ['Staged', [0, 0, 0.1, 0.1, 0.1, 1, 1], 'Paid for in stages, each with a gate that can fail. Nothing comes back until the last gate is passed, but investors value the project at what you have spent on it, marked up at each gate it passes. You can stop at any time and keep what you have not yet spent.'] : CURVE[def.curve];
   const fx = fxSummary(def);
   const costRows: Row[] = def.stages
-    ? [...def.stages.map((s): Row => [`${s.name}: ${stageQ(g, s)} quarters, ${pct(s.p)} to pass`, money(s.cost * cost)]), ['If every stage is funded', money(stagedTotal(def) * cost), true], ['Chance of reaching the end', pct(def.stages.reduce((p, s) => p * s.p, 1))]]
+    ? [...def.stages.map((s): Row => [`${s.name}: ${stageQ(g, s)} quarters, ${pct(s.p)} to pass, then value ×${(GATE_PREMIUM / s.p).toFixed(1)}`, money(s.cost * cost)]), ['If every stage is funded', money(stagedTotal(def) * cost), true],
+      ['Chance of reaching the end', pct(def.stages.reduce((p, s) => p * s.p, 1))], ['Worth at the end, in a calm market', money(def.stages.reduce((v, s) => ((v + s.cost) * GATE_PREMIUM) / s.p, 0) * cost)]]
     : [['Up front', money(cost)], ['Of which capitalised', pct(def.capex)], ['Then per quarter', money(def.ongoing * cost)], ['Starts paying after', `${def.ramp} quarters`]];
   const risk = def.risk ? (known ? def.risk.p : def.risk.shownP) : 0;
   return `<div class="sheet"><div class="spread"><h3 style="margin:0">${esc(def.name)}</h3>${tip(`${cv[0]} ${spark(cv[1])}`, explain(`${cv[0]} payoff`, cv[2]), 'plain')}</div>
     <p class="small" style="margin:6px 0">${esc(def.desc)} <span class="muted">${esc(def.pitch)}</span></p>
     ${fx.length ? `<p class="small" style="margin:6px 0"><b>${fx.map(esc).join(', ')}.</b></p>` : ''}
-    <p class="small muted" style="margin:6px 0">${def.stages ? `Staged: ${$(stagedTotal(def) * cost, def.name, 'Paid stage by stage. Each gate can fail; you can stop at any time and lose only what is spent.', costRows, ['sunkCost', 'realOption'])} over ${def.stages.reduce((s, x) => s + stageQ(g, x), 0)} quarters${g.rules?.sprint ? ' (half the usual time: this is a Sprint)' : ''}`
+    <p class="small muted" style="margin:6px 0">${def.stages ? `Staged: ${$(stagedTotal(def) * cost, def.name, `Paid stage by stage. Until a gate is passed the project is worth what you have spent on it; passing one multiplies its value by ${GATE_PREMIUM} ÷ the chance of passing, and failing one takes it to nothing. You can stop at any time and lose only what is spent.${def.licensable ? ` A partner will license it at any point for ${pct(LICENSE_SHARE)} of its value.` : ''}`, costRows, ['pipeline', ...(def.licensable ? ['licensing'] : []), 'sunkCost', 'realOption'])} over ${def.stages.reduce((s, x) => s + stageQ(g, x), 0)} quarters${g.rules?.sprint ? ' (half the usual time: this is a Sprint)' : ''}`
       : `${$(cost, def.name, 'The larger of a minimum cost and a share of the revenue it applies to.', costRows, ['capex', 'opex'])}${def.ongoing ? ` then ${money(def.ongoing * cost)} a quarter` : ''}`}${def.risk ? `, ${N(pct(risk, 1) + ' failure risk a quarter', 'Risk', known ? 'What due diligence found.' : 'This is what you have been told. Due diligence would tell you whether it is true.', undefined, ['dueDiligence'])}` : ''}.</p>
     ${known && def.truth ? `<div class="note bad"><b>Due diligence found</b><p>${esc(def.truth)}</p></div>` : ''}
     ${known && !def.truth && (def.risk || def.trap) ? `<p class="small pos">Due diligence: the pitch is honest.</p>` : ''}
     <div class="row"><button class="btn sm primary" data-a="invest" data-id="${def.id}" data-scope="${scope ?? ''}" ${av.ok ? '' : 'disabled'}>${av.ok ? 'Fund' : esc(av.why)}</button>
     ${!known && av.ok ? `<button class="btn sm" data-a="dd" data-id="${def.id}" data-scope="${scope ?? ''}">Due diligence, ${money(diligenceCost(g, def, scope))}</button>` : ''}</div></div>`;
+}
+
+/** What a staged project adds to the valuation, and how: the money spent, marked up at each gate passed. */
+function worth(g: GameState, inv: ActiveInvestment): string {
+  const v = projectValue(g, inv);
+  const rows: Row[] = [['Spent on it so far', money(v.spent)], ...v.gates.map((x): Row => [`${x.name} passed (${pct(x.p)} chance)`, `×${x.mark.toFixed(2)}`])];
+  if (v.gates.length) rows.push(['Marked up at the gates', money(v.risked)], ['Mark-up × market sentiment', `${money(v.risked - v.spent)} × ${g.macro.sentiment.toFixed(2)}`]);
+  if (v.carry < 1) rows.push(['Still to reach the accounts', pct(v.carry)]);
+  rows.push(['Project value', money(v.value), true]);
+  return $(v.value, 'Project value', inv.state === 'active'
+    ? `Finished: its value passes into the business over ${DONE_CARRY_Q / 4} years, as its benefits reach the accounts.`
+    : `What it adds to your valuation (before the private-company discount): what you have spent on it, marked up by ${GATE_PREMIUM} ÷ the chance of passing at each gate passed. Starting it added nothing; a failed gate takes it to nothing.`, rows, ['pipeline']);
 }
 
 function running(g: GameState, list: ActiveInvestment[]): string {
@@ -50,15 +63,15 @@ function running(g: GameState, list: ActiveInvestment[]): string {
     let status: string, per = def.ongoing * inv.upfront;
     if (inv.state === 'ramp' && def.stages) {
       const st = def.stages[inv.stage];
-      status = `${st.name}, ${inv.stageLeft} quarter${inv.stageLeft === 1 ? '' : 's'} left, ${pct(st.p)} to pass`;
+      status = `${st.name}, ${inv.stageLeft} quarter${inv.stageLeft === 1 ? '' : 's'} left, ${pct(st.p)} to pass. Valued at ${worth(g, inv)}`;
       per = (st.cost * inv.upfront) / stageQ(g, st);
     } else if (inv.state === 'ramp') {
       status = `Starting up, ${inv.stageLeft} quarter${inv.stageLeft === 1 ? '' : 's'} to go`;
       per = 0; // the running cost starts once it is up and running
-    } else status = `Delivering ${pct(curveMult(def, inv))} of full effect`;
+    } else status = `Delivering ${pct(curveMult(def, inv))} of full effect${def.stages && projectValue(g, inv).value > 0 ? `. Still valued at ${worth(g, inv)}` : ''}`;
     const lic = licenseValue(g, inv);
     return `<tr><td><b>${esc(def.name)}</b>${where ? `<br><span class="small muted">${esc(where)}</span>` : ''}</td><td class="small">${status}</td><td class="num">${money(per)}</td>
-      <td class="nowrap">${lic > 0 && def.inds?.includes('biotech') ? `<button class="btn sm" data-a="license" data-uid="${inv.uid}">License out, ${money(lic)}</button> ` : ''}<button class="linkish small" data-a="cancelInv" data-uid="${inv.uid}">Stop</button></td></tr>`;
+      <td class="nowrap">${lic > 0 ? `<button class="btn sm" data-a="license" data-uid="${inv.uid}" title="A partner pays ${pct(LICENSE_SHARE)} of what investors value it at today, takes over the remaining stages and their risk, and keeps the upside">License out, ${money(lic)}</button> ` : ''}<button class="linkish small" data-a="cancelInv" data-uid="${inv.uid}">Stop</button></td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 
@@ -72,7 +85,7 @@ function invest(g: GameState): string {
   const past = g.company.investments.filter((i) => i.state === 'failed' || i.state === 'done').slice(-5);
   return `<h1>Investments</h1><p class="muted">Each has a cost now, a wait, and a payoff shape. Some are not what they seem — due diligence is cheap.</p>
     ${live.length ? `<div class="sheet"><h2>Running</h2>${running(g, live)}</div>` : ''}
-    ${past.length ? `<p class="small muted">Recently ended: ${past.map((i) => `${INV[i.def].name} (${i.state === 'failed' ? 'failed' : 'completed'})`).join(', ')}.</p>` : ''}
+    ${past.length ? `<p class="small muted">Recently ended: ${past.map((i) => `${INV[i.def].name} (${i.state === 'failed' ? 'failed' : i.licensed ? 'licensed out' : 'completed'})`).join(', ')}.</p>` : ''}
     ${groups}`;
 }
 

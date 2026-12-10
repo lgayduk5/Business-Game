@@ -183,9 +183,9 @@ describe('audit: text agrees with the numbers beside it', () => {
     for (const s of SCENARIOS) if (s.goal.kind === 'valuation' && !s.goal.relative) expect(s.goal.text, s.id).toContain('in today’s money');
     const g = startScenario('phase3', 'Audit');
     for (let i = 0; i < 8 && g.status === 'playing'; i++) { g.queue.length = 0; endTurn(g); }
-    expect(goalTarget(g)).toBeGreaterThan(50e6 * 1.01); // a few quarters of inflation
-    expect(goalText(g)).toContain('$50M valuation, in today’s money');
-    expect(money(goalTarget(g))).not.toBe('$50.0M');
+    expect(goalTarget(g)).toBeGreaterThan(30e6 * 1.01); // a few quarters of inflation
+    expect(goalText(g)).toContain('$30M valuation, in today’s money');
+    expect(money(goalTarget(g))).not.toBe('$30.0M');
   });
 
   it('an equity raise at or above the valuation is not labelled a rescue', () => {

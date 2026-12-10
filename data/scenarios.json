@@ -64,14 +64,14 @@
     "id": "phase3",
     "name": "Phase III",
     "blurb": "One molecule in late-stage trials and six quarters of cash.",
-    "brief": "Your Boston biotech has a single drug candidate in Phase III and enough cash for about a year and a half. Get the company to a $50M valuation within four years — through approval, partnering or licensing.",
+    "brief": "Your Boston biotech has a single drug candidate in Phase III and enough cash for about a year and a half. Get the company to a $30M valuation within four years. Each trial result moves what investors will pay; licensing the drug to a partner buys certainty at the price of the upside.",
     "industry": "biotech",
     "city": "bos",
     "founder": "scientist",
     "difficulty": "normal",
     "turns": 16,
     "seed": "phase3",
-    "goal": { "kind": "valuation", "value": 50000000, "text": "Reach a $50M valuation, in today’s money, within 16 quarters." },
+    "goal": { "kind": "valuation", "value": 30000000, "text": "Reach a $30M valuation, in today’s money, within 16 quarters." },
     "setup": "phase3"
   },
   {
