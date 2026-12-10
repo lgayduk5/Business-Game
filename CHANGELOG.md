@@ -1,5 +1,75 @@
 # Changelog
 
+## After the December review
+
+Fixes for the high and medium items in [REVIEW_2026-12.md](REVIEW_2026-12.md); design choices in decisions 101–107.
+
+**Gameplay**
+- **Staged R&D is valued from what was spent and the gates passed.** A platform, moonshot or drug counted in the
+  valuation at chance × 40 × its sizing cost from the day it started, so starting projects in the last quarter raised
+  the final grade, starting them before a raise bought a richer round, and stopping them afterwards cost nothing. Now a
+  project counts at what has been spent on it until it passes a gate; each gate passed marks it up by 1.35 ÷ the chance
+  of passing; a failed gate writes it off; and a finished project's value passes into the business over two years
+  instead of vanishing at approval. Investors count only a pipeline with results, come back the quarter after any gate
+  is passed, and fund a company valued mostly on its proven pipeline in rounds of up to 35%. The investments screen
+  shows each project's value and how it is built up, and the glossary explains the R&D pipeline and licensing.
+- **Licensing is for drugs only and pays 90% of the drug's value:** a little under cost before the first gate, more
+  after each. It paid about 25 times what one funded quarter cost. The Phase III challenge's goal falls from $50M to
+  $30M.
+- **Dividends are a real decision.** The grade, end screen, review and Daily score count the dividends you received
+  alongside your stake, and rivals' returned cash counts the same way when you are compared with them. The market judges
+  a cut when the dividend is paid, against what was actually paid last quarter: moving the slider costs nothing, and the
+  slider always reaches the dividend already set. The board pays only out of retained earnings, never while a loan
+  covenant is breached, and keeps a quarter's running costs in the bank; dividends paid in the year before a bankruptcy
+  are reclaimed. A listed company's premium applies to the business rather than its cash, so paying out is neither a
+  free gain nor a loss, and a steady dividend that profits cover, from a mature company, lifts the share price's resting
+  point by up to 5%. Private companies may pay owner distributions under the same rules.
+- **Choices that set a flag now pay off.** Fifteen event options marked the company but nothing read the mark, so the
+  option carried only its cost. Cutting early in a recession trims head office 15% for two years; the university
+  centre makes R&D and hiring 10% more effective; migrating legacy systems adds 2% productivity for five years; a
+  power-purchase agreement cuts the spread on new bank loans by half a point; second sources (and the supply-chain
+  resilience investment, now cheaper to run) and local supply halve the supply shocks that hit them; long contracts slow
+  customer losses in that office; tightened controls stop fraud recurring and calm later whistleblower and audit cards;
+  proper privacy compliance makes a breach less likely to leak or end in a lawsuit; certification wins enterprise and
+  public deals and is not offered again while held; cloud credits are not re-offered while you are locked in. Bribes and
+  cartels carry a second chance of being found out, and a settled case is not reopened. Setting a flag says what it
+  does, and the bots and the COO value flags and follow-up cards when they choose.
+- **A business you buy no longer counts as growth.** Your valuation carries it at what you paid until a year of its sales
+  is in your accounts, and its sales count towards growth only once both years compared include them, so a deal no
+  longer doubles or triples your valuation within a year.
+- **The staffing hint plans for a settled team.** It no longer asks for a third more operators after a hiring wave: it
+  divides out the new-hire ramp and setbacks that will be over, and the office screen shows the sum.
+
+**Saving**
+- **Decisions are saved as you make them.** Answering a card, or any action that rolls the dice (poaching, suing,
+  bids…), is saved before its outcome shows, so reloading the page (F5 or pull-to-refresh) can no longer bring a card
+  back to answer again, in Ironman or otherwise. Sliders save a moment after they stop moving, and within a few seconds
+  however long you keep moving them; switching tabs no longer delays a save.
+- **Two tabs of the same game can no longer overwrite each other.** Every save carries a revision; a tab left behind
+  cannot write over a newer one, says "This game was continued in another tab" and stops. This closes the Ironman
+  rewind through a second tab.
+- **Loading an older slot no longer replaces that game's autosave** (the slot carries on as a game of its own), and a
+  seventh game no longer clears out an unfinished Ironman game's only save.
+
+**Bugs**
+- **Covenant waivers lasted four quarters** although every card says three (*Pay for a waiver*, *Equity cure*, *They
+  blink*, *Buy covenant headroom*). They now skip exactly three quarterly tests, and *Buy covenant headroom*'s hint says
+  so in plain words. The term loan's description now says covenants are first tested at the end of the quarter after
+  next, which is what the game does.
+- **A team could hold more new hires still ramping than people,** when a CTO left and took engineers along or an event
+  cut staff; for a quarter that understated a sales team's reach.
+- **Buying a rival's office into a plant an infrastructure fund part-owns** now makes the fund pay its share, as
+  acquisitions and expansions already did. Bids, mergers and the distressed-rival card show the fund's money.
+- **Financed openings and builds count the 1% loan fee** in what you must put in yourself, and the buttons say so: a
+  player with exactly the amount shown was refused, or went short, at the close.
+- **Share prices under a dollar are shown in cents.**
+
+**Checks**
+- CI runs the quick invariant playtest (about a minute) after the unit tests.
+- New regression tests for each fix (`tests/fix-*.test.ts`), including twin games for the end-of-game, pump-and-raise,
+  licence-loop and dividend exploits, and a content test that every flag set is read somewhere. The browser smoke test
+  answers a card, reloads at once and checks that the answer was kept.
+
 ## After the merge
 
 Design choice in decision 99.

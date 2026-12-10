@@ -437,3 +437,82 @@ Design decisions made while building, newest milestone last. Each entry: what, a
     files cannot change solo play, and `tests/duel-solo-replay.test.ts` replays three full solo games quarter by quarter
     (state hash and rng) to hold that. When a duel change does touch shared engine files, both grids are re-run and the
     reports committed only if the diff is the fingerprint line alone (docs/duel.md).
+
+## After the December review
+
+The review ([REVIEW_2026-12.md](../REVIEW_2026-12.md)) found two ways to make value from nothing, a way to undo a
+decision by reloading, and options that only cost. These are the design choices made in fixing them.
+
+101. **Staged R&D is worth what was spent on it, marked up at each gate passed by 1.35 ÷ the chance of passing it.**
+    A platform, moonshot or drug was valued at chance × 40 × its sizing cost from the day it started, while starting
+    and stopping one cost nothing. Starting projects in a Sprint's last quarter lifted a frozen grade from F to A
+    (retail), D to A (logistics) and C to A (consulting) for $0.1–2.8M of spending; starting three platforms before a
+    raise brought 2–8 times the cash for the same 25% stake, after which they could be stopped for nothing; it also
+    inflated the IPO price and Titan's enterprise value. Now a stage's spending counts at cost while it runs, and value
+    follows V(k+1) = (V(k) + c(k)) × r ÷ p(k) at each gate passed, where c(k) is the stage's cost and p(k) its chance.
+    With r = 1 that is the fair value the costs imply, neither gaining nor losing on average; r = 1.35 is the reward for
+    carrying the risk, so a drug that is started is worth about 2.7 times its expected spend in expectation, and an
+    approved one about 25 times its sizing cost (the old model gave 36 just before approval, then nothing). A failed gate
+    writes the project off; only the mark-up moves with market sentiment; a finished project keeps its value and passes
+    it into the accounts over eight quarters instead of vanishing. Investors now count only a pipeline with results (a
+    project past a gate) for their appetite and the growth story, return the quarter after any gate is passed, and offer
+    a company valued mostly on its proven pipeline rounds of up to 35%: that is when real drug companies raise, and
+    without it honest values starved biotech of equity (full-game biotech fell to 25% / 10% before these were added).
+102. **Only drugs can be licensed, and a licence pays 90% of the project's value.** It paid chance × 14 × the sizing cost
+    after one funded quarter, about 25 times what that quarter cost: a biotech that started a drug every quarter and
+    licensed it the next made $111–122M in 24 quarters (honest play: $7.5–9.5M). Now the partner pays 90% of the value
+    above, keeping a tenth as its price for taking the risk: a little under cost before the first gate, more after each.
+    Licensing becomes what it is in the industry, certain cash now against the upside later. The engine licensed any
+    staged project while the screen offered it only for biotech; platforms and moonshots are the company's own
+    technology, whose payoff is what they bring into the business, and licensing a moonshot would have turned it into
+    cash without completing it, around the Pioneer count. The Phase III challenge's goal falls from $50M to $30M: its
+    drug is valued at about $7M at the start instead of $26M.
+103. **Saves carry revisions; a tab writes a game only over the revision it last saw, and outcomes show once saved.** A
+    trailing 700 ms autosave, restarted by every click and backed by a save on `pagehide`, lost decisions on reload:
+    Chromium did not commit the unload write, so a card could be answered, reloaded and answered again, Ironman
+    included, and ten seconds of clicking tabs kept postponing the save. Writing on unload cannot be relied on, so the
+    save happens before the player sees anything worth undoing: card answers and actions that roll the dice wait for
+    the write to commit (tens of milliseconds; a median of about 17 ms on desktop Chromium), other decisions save on the
+    next tick, sliders keep a debounce capped at 2.5 s, and navigation never saves or delays a save. For tabs, a revision
+    check inside the IndexedDB transaction is the guarantee, since it needs no other API and holds even if a notice is
+    missed; BroadcastChannel and a check when a tab is shown again only make the warning come sooner. A tab that has
+    fallen behind stops ("This game was continued in another tab") rather than merging, because a game is one
+    deterministic line. Loading a manual slot starts a new game from it instead of replacing the autosave, and an
+    unfinished Ironman game's only save is never evicted to make room.
+104. **Dividends: the founder is credited with what they receive, the market judges what is paid, and the premium is on
+    the business.** The grade measured the founder by stake × valuation alone, so every dollar paid out lowered the
+    score; the share-price premium applied to cash too (at the 0.5 floor a dollar paid out cost the market value 50¢,
+    at 1.8 it cost $1.80); and a cut was judged on slider movement, so five arrow presses stacked five cuts (premium ×
+    0.59) without a dollar paid. Now the founder's share of each dividend counts in real terms when paid, in the grade,
+    end screen, review and Daily score; market value is premium × the business + cash − debt, as the private discount
+    already worked (decision 37), so paying out moves value without creating or destroying it. Rivals' surplus cash
+    returned to their owners, which used to vanish, counts the same way in the comparison with them. A cut is judged at
+    payment against the dividend actually paid last quarter (up to −10% of the premium, for a cut of half or more). A
+    steady, earnings-covered dividend from a mature listed company lifts the premium's resting point by at most 5%,
+    which is also what a cut forfeits. Company law and lenders set the limits: payouts only out of retained earnings,
+    none in covenant breach, a quarter's running costs kept in the bank, and the last year's dividends reclaimed if the
+    company goes bankrupt. Private companies may pay owner distributions under the same rules: it is grade-neutral, and
+    the real trade-off is the one to teach, cash paid out cannot fund growth or cushion a recession. In 112 twin games
+    paying out everything in the final quarter never raised a score (mean −0.02); paying 40% of earnings every quarter
+    cost growth bots 3.7 points on average.
+105. **An option that sets a flag must buy something with it, through data, and a test enforces it.** Fifteen flags were
+    set by event options and read by nothing, so those options carried only their cost (and dual sourcing, sold as
+    "disruptions pass you by", only raised input costs). Instead of a special case per flag, content has four general
+    tools: `FLAGS` (engine/src/flagData.ts) gives a flag standing effects with the investment `fx` keys, so every reader
+    picks them up; a card's `soften` list halves its shocks for a holder; the `hold` effect slows share loss for
+    customers under contract; and conditions, boosts and chains let a flag change later cards, with follow-ups lapsing
+    when their flag is gone. Payoffs are kept near what the option costs over its life, because cards are rare and an
+    always-on bonus would make the option an automatic pick. The bots' yardstick values flags and looks one card down a
+    chain: without it they paid every bribe. `tests/fix-flags.test.ts` fails if a flag is set and never read.
+106. **The staffing hint plans for a settled team.** It divided the output wanted by last quarter's productivity, new-hire
+    ramp included, so after a hiring wave it asked for a third too many operators, and the COO and the bots followed
+    it. It now divides out the ramp, and event effects and integration that end before a hire made now is at full
+    speed; lasting effects stay in. Over 12,645 office-quarters it was more than 25% too high 535 times before and 8
+    after, and its mean error fell from 6.0% to 0.7%. The office screen shows the sum.
+107. **A business bought is treated like new plant, and a fund that part-owns a plant pays its share of what is bought
+    into it.** Bought sales counted as growth at once: the valuation rose 1.0–2.6 times the price paid within a year,
+    after falling by the price on the day, and the spike could be timed for the end of a game. Now a business bought is
+    carried at the price paid, tapering over four quarters, and its sales stay out of like-for-like growth until both
+    years compared include them (the largest swing is now −0.08 to −0.27 of the price). Buying a rival's office into a
+    plant an infrastructure fund part-owns now makes the fund pay its share of that office's part of the price, split by
+    sales, as acquisitions and expansions already did; before, the fund's stake grew for nothing.
