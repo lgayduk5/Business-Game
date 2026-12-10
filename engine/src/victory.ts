@@ -21,8 +21,11 @@ export const victoryNeed = (sprint: boolean) => (sprint ? SPRINT_NEED : VICTORY_
 const VICTORY_IDS: VictoryId[] = ['marketCap', 'dominance', 'ipo', 'innovation', 'reputation', 'lastStanding'];
 /** "for two quarters running", "for a year", "for two years". */
 const span = (n: number) => (n <= 1 ? 'for a quarter' : n === 2 ? 'for two quarters running' : n === 4 ? 'for a year' : n === 8 ? 'for two years' : `for ${n} quarters`);
-/** Good company's reputation and ESG bars. */
-const goodBars = (sprint: boolean) => (sprint ? { rep: SPRINT_BARS.rep, esg: SPRINT_BARS.esg } : { rep: 85, esg: 80 });
+/**
+ * Good company's reputation and ESG bars. Reputation was 85, reached mostly by retail chains with 40% margins to spend
+ * on programmes; with retail's margins thin again, 80 keeps it a plan some honest strategy follows (the harness's 10%).
+ */
+const goodBars = (sprint: boolean) => (sprint ? { rep: SPRINT_BARS.rep, esg: SPRINT_BARS.esg } : { rep: 80, esg: 80 });
 const moneyScale = (sprint: boolean) => (sprint ? SPRINT_BARS.money : 1);
 const techBar = (d: Difficulty, sprint: boolean) => DIFF[d].techBar - (sprint ? SPRINT_BARS.tech : 0);
 
